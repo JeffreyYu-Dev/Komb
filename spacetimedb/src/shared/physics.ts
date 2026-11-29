@@ -23,6 +23,15 @@ export interface BombMotion {
   speed: number;
 }
 
+/** Can the player kick a bomb at this offset along their aim? */
+export function isInKickCone(dx: number, dy: number, dirX: number, dirY: number) {
+  const distance = Math.hypot(dx, dy);
+  // When the player center is inside the bomb, its offset is too small
+  // to define a useful front. The cursor still defines the kick direction.
+  return distance <= GAME.bombRadius ||
+    dx * dirX + dy * dirY >= distance * Math.cos(GAME.kickHalfAngle);
+}
+
 /** (col, row) -> is a wall or a box there? */
 export type IsSolid = (col: number, row: number) => boolean;
 

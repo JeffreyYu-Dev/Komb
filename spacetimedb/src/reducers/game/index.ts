@@ -15,7 +15,7 @@ import {
   tileCenter,
   toTile,
 } from "@/shared/map";
-import { blast, bombPosition } from "@/shared/physics";
+import { blast, bombPosition, isInKickCone } from "@/shared/physics";
 
 // Host starts a game for their lobby. The lobby stays; its players are
 // copied into game_player for the length of the game.
@@ -161,11 +161,14 @@ export const placeBomb = spacetimedb.reducer((ctx) => {
   });
 });
 
-// Kick a bomb away from the player (the direction is player -> bomb).
+// Kick a bomb in the player’s aim direction.
 // Works on bombs that are already rolling too.
 export const kickBomb = spacetimedb.reducer(
-  { bombId: t.u64(), power: t.f64() },
-  (ctx, { bombId, power }) => {
+  { bombId: t.u64(), power: t.f64(), aimAngle: t.f64() },
+  (ctx, { bombId, power, aimAngle }) => {
+    if (!Number.isFinite(aimAngle) || !Number.isFinite(power)) {
+      throw new SenderError("Invalid kick");
+    }
     const gp = ctx.db.gamePlayer.id.find(ctx.sender);
     if (!gp) {
       throw new SenderError("You are not in a game");
@@ -193,12 +196,18 @@ export const kickBomb = spacetimedb.reducer(
       throw new SenderError("Too far from the bomb");
     }
 
+    const dirX = Math.cos(aimAngle);
+    const dirY = Math.sin(aimAngle);
+    if (!isInKickCone(dx, dy, dirX, dirY)) {
+      throw new SenderError("Bomb is outside your kick angle");
+    }
+
     ctx.db.gameBomb.scheduledId.update({
       ...bomb,
       x: pos.x,
       y: pos.y,
-      dirX: dist > 0.001 ? dx / dist : 1,
-      dirY: dist > 0.001 ? dy / dist : 0,
+      dirX,
+      dirY,
       speed: Math.min(Math.max(power, 0), GAME.maxKickSpeed),
       kickedAt: ctx.timestamp,
     });

@@ -18,6 +18,7 @@ import {
 } from "../shared/map";
 import {
   circleFits,
+  isInKickCone,
   solidWith,
   type IsSolid,
 } from "../shared/physics";
@@ -33,10 +34,12 @@ const POWERUP_STYLE: Record<number, { color: number; label: string }> = {
 };
 
 const MOVE_SEND_MS = 50;
+const KICK_REACH = GAME.playerRadius + GAME.bombRadius + GAME.kickReach;
 
 export class GameScene extends Phaser.Scene {
   private keys!: Record<string, Phaser.Input.Keyboard.Key>;
   private layer!: Phaser.Tilemaps.TilemapLayer | Phaser.Tilemaps.TilemapGPULayer;
+  private kickZone!: Phaser.GameObjects.Graphics;
 
   private players = new Map<string, Player>();
   private me: Player | null = null;
@@ -66,6 +69,15 @@ export class GameScene extends Phaser.Scene {
     this.lastSent = { x: NaN, y: NaN, at: 0 };
 
     this.createTilemap();
+    this.kickZone = this.add.graphics().setDepth(1).setVisible(false);
+    this.kickZone.fillStyle(0x74d9ff, 0.16);
+    this.kickZone.beginPath();
+    this.kickZone.moveTo(0, 0);
+    this.kickZone.arc(0, 0, KICK_REACH, -GAME.kickHalfAngle, GAME.kickHalfAngle);
+    this.kickZone.closePath();
+    this.kickZone.fillPath();
+    this.kickZone.lineStyle(1, 0x74d9ff, 0.5);
+    this.kickZone.strokePath();
 
     // Fit the arena in the window.
     onResize(this, (w, h) => {
@@ -93,7 +105,7 @@ export class GameScene extends Phaser.Scene {
       if (net.isHost()) void net.call((c) => c.reducers.endGameEarly({}));
     });
 
-    // WASD to move, Space to drop a bomb, E to kick the nearest bomb.
+    // WASD to move, Space to drop a bomb, E to kick a bomb in front of you.
     this.keys = this.input.keyboard!.addKeys("W,A,S,D,E,SPACE") as Record<
       string,
       Phaser.Input.Keyboard.Key
@@ -241,27 +253,30 @@ export class GameScene extends Phaser.Scene {
 
   private kickNearestBomb() {
     if (!this.me) return;
-    const { x, y } = this.me.getSprite();
+    const { x, y, rotation: aimAngle } = this.me.getSprite();
+    const dirX = Math.cos(aimAngle);
+    const dirY = Math.sin(aimAngle);
     const now = net.serverNowMicros();
-    const reach = GAME.playerRadius + GAME.bombRadius + GAME.kickReach;
-
     let best: { id: bigint; dist: number } | null = null;
     for (const bomb of this.bombs.values()) {
       if (!bomb.getIsActive()) continue;
       const p = bomb.position(now, this.isSolid);
-      const dist = Math.hypot(p.x - x, p.y - y);
-      if (dist <= reach && (!best || dist < best.dist)) {
+      const dx = p.x - x;
+      const dy = p.y - y;
+      if (!isInKickCone(dx, dy, dirX, dirY)) continue;
+      const dist = Math.hypot(dx, dy);
+      if (dist <= KICK_REACH && (!best || dist < best.dist)) {
         best = { id: bomb.getId(), dist };
       }
     }
     if (!best) return;
     const bombId = best.id;
     void net.call((c) =>
-      c.reducers.kickBomb({ bombId, power: GAME.kickSpeed }),
+      c.reducers.kickBomb({ bombId, power: GAME.kickSpeed, aimAngle }),
     );
   }
 
-  private moveMe(delta: number) {
+  private moveMe(delta: number, kicking: boolean) {
     const sprite = this.me!.getSprite();
     let dx = 0;
     let dy = 0;
@@ -283,14 +298,14 @@ export class GameScene extends Phaser.Scene {
     // Face the mouse.
     const pointer = this.input.activePointer;
     pointer.updateWorldPoint(this.cameras.main);
-    sprite.setRotation(
-      Phaser.Math.Angle.Between(sprite.x, sprite.y, pointer.worldX, pointer.worldY),
-    );
+    const aimX = pointer.worldX - sprite.x;
+    const aimY = pointer.worldY - sprite.y;
+    if (aimX || aimY) sprite.setRotation(Math.atan2(aimY, aimX));
 
-    // Tell the server where we are, a few times a second at most.
+    // Send the current position before a kick so the server checks from there.
     const now = this.time.now;
     const moved = sprite.x !== this.lastSent.x || sprite.y !== this.lastSent.y;
-    if (moved && now - this.lastSent.at >= MOVE_SEND_MS) {
+    if (moved && (kicking || now - this.lastSent.at >= MOVE_SEND_MS)) {
       this.lastSent = { x: sprite.x, y: sprite.y, at: now };
       const { x, y } = sprite;
       void net.call((c) => c.reducers.movePlayer({ x, y }));
@@ -298,12 +313,16 @@ export class GameScene extends Phaser.Scene {
   }
 
   update(_time: number, delta: number) {
+    this.kickZone.setVisible(this.me !== null);
     if (this.me) {
-      this.moveMe(delta);
+      const kicking = Phaser.Input.Keyboard.JustDown(this.keys.E);
+      this.moveMe(delta, kicking);
+      const { x, y, rotation } = this.me.getSprite();
+      this.kickZone.setPosition(x, y).setRotation(rotation);
       if (Phaser.Input.Keyboard.JustDown(this.keys.SPACE)) {
         void net.call((c) => c.reducers.placeBomb({}));
       }
-      if (Phaser.Input.Keyboard.JustDown(this.keys.E)) {
+      if (kicking) {
         this.kickNearestBomb();
       }
     }
