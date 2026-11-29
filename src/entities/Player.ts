@@ -30,7 +30,7 @@ class Player {
     }
 
     getBombs() {
-        
+        return this.bombs;
     }
 
     getMaxBomb() {
@@ -39,6 +39,16 @@ class Player {
 
     getIsAlive() {
         return this.isAlive;
+    }
+
+    getAvailableBomb() {
+        for (let i = 0; i < this.maxBombs; i++) {
+            // Find the inactive bomb to place
+            if (!this.bombs[i].getIsActive()) {
+                return this.bombs[i];
+            }
+        }
+        return null;
     }
 }
 

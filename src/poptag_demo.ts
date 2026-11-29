@@ -1,9 +1,11 @@
 import Phaser from 'phaser';
+import Player from './entities/Player';
+import Bomb from './entities/Bomb';
 
 class GameScene extends Phaser.Scene {
-    private player!: Phaser.GameObjects.Rectangle;
+    private player!: Player;
     private keys!: Record<string, Phaser.Input.Keyboard.Key>;
-    private bombs: Phaser.GameObjects.Arc[] = [];
+    private bombs!: Bomb;
 
     constructor() {
         super("GameScene");
@@ -11,14 +13,18 @@ class GameScene extends Phaser.Scene {
 
     create() {
         // Create a blue square at position (400, 300)
-        this.player = this.add.rectangle(400, 300, 50, 25, 0x3498db);
+        this.player = new Player("1", this.add.rectangle(400, 300, 50, 25, 0x3498db));
+
+        // Initialize bomb
+        this.bombs = new Bomb();
 
         // Register WASAD keyboard controls
         this.keys = this.input.keyboard!.addKeys("W, A, S, D, SPACE") as Record<string, Phaser.Input.Keyboard.Key>;
     }
 
     update(time: number, delta: number) {
-        const speed = 200;
+        const sprite = this.player.getSprite();
+        const speed = this.player.getSpeed();
         const movement = speed * (delta / 1000);
 
         let x = 0;
@@ -32,33 +38,46 @@ class GameScene extends Phaser.Scene {
         const direction = new Phaser.Math.Vector2(x,y);
         direction.normalize();
 
-        this.player.x += direction.x * movement;
-        this.player.y += direction.y * movement;
+        sprite.x += direction.x * movement;
+        sprite.y += direction.y * movement;
     
         // Prevent player from leaving the arena
-        this.player.x = Phaser.Math.Clamp(this.player.x, 20, 780);
-        this.player.y = Phaser.Math.Clamp(this.player.y, 20, 580);
+        sprite.x = Phaser.Math.Clamp(sprite.x, 20, 780);
+        sprite.y = Phaser.Math.Clamp(sprite.y, 20, 580);
     
         // Mouse aiming and player rotation
         const pointer = this.input.activePointer;
-        const angle = Phaser.Math.Angle.Between(this.player.x, this.player.y, pointer.worldX, pointer.worldY);
-        this.player.setRotation(angle);
+        const angle = Phaser.Math.Angle.Between(sprite.x, sprite.y, pointer.worldX, pointer.worldY);
+        sprite.setRotation(angle);
 
         // Place bomb
         if (Phaser.Input.Keyboard.JustDown(this.keys.SPACE)) {
-            const bomb = this.add.circle(this.player.x, this.player.y, 10, 0xffffff);
-            this.time.delayedCall(3000, () => {
-                const explosion = this.add.circle(bomb.x, bomb.y, 20, 0xff0000);
-                const explosion_distance = Phaser.Math.Distance.Between(this.player.x, this.player.y, explosion.x, explosion.y);
-                if (explosion_distance <= explosion.radius) {
-                    console.log("Player hit!");
-                }
-                bomb.destroy();
-                this.time.delayedCall(500, () => {
-                    explosion.destroy();
+            const bomb = this.player.getAvailableBomb();
+            if (bomb != null) {
+                bomb.deploy(this, sprite.x, sprite.y);
+                this.time.delayedCall(bomb.getFuseTime(), () => {
+                    bomb.explode(this);
                 })
-            })
+            }
+
+
+            // const bomb = this.add.circle(sprite.x, sprite.y, 10, 0xffffff);
+            // this.time.delayedCall(3000, () => {
+            //     const explosion = this.add.circle(bomb.x, bomb.y, 20, 0xff0000);
+            //     const explosion_distance = Phaser.Math.Distance.Between(sprite.x, sprite.y, explosion.x, explosion.y);
+            //     if (explosion_distance <= explosion.radius) {
+            //         console.log("Player hit!");
+            //     }
+            //     bomb.destroy();
+            //     this.time.delayedCall(500, () => {
+            //         explosion.destroy();
+            //     })
+            // })
         }
+    }
+
+    checkExplosionHits() {
+        
     }
 }
 
