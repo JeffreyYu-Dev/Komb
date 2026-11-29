@@ -245,9 +245,10 @@ def lobby_background(w: int = 320, h: int = 180) -> Image.Image:
     for x in range(0, w, T):
         img.alpha_composite(grounds[(x // T) % 4], (x, floor_y))
         img.alpha_composite(grounds[(x // T + 2) % 4], (x, floor_y + T))
-    wall, box = ga.wall_tile(), ga.box_tile()
-    for x in (0, T, w - 2 * T, w - T):
-        img.alpha_composite(wall, (x, floor_y - 12))
+    box = ga.box_tile()
+    # two pairs of joined walls
+    for x, mask in ((0, ga.E), (T, ga.W), (w - 2 * T, ga.E), (w - T, ga.W)):
+        img.alpha_composite(ga.wall_tile(mask), (x, floor_y - 12))
     for x in (60, 84, 212, 236):
         img.alpha_composite(box, (x, floor_y - 10 + rnd.choice((0, 0, 2))))
     poses = (("red", "right", 118), ("blue", "down", 140), ("green", "down", 164), ("yellow", "left", 186))
@@ -351,8 +352,10 @@ def main() -> None:
     # then the ground with a block's shadow from above, then more ground
     # variants and their shadowed versions.
     grounds = [ga.ground_tile(s) for s in range(4)]
-    order = [grounds[0], ga.wall_tile(), ga.box_tile(grounds[0]), ga.shadowed(grounds[0])]
+    order = [grounds[0], ga.wall_tile(0), ga.box_tile(grounds[0]), ga.shadowed(grounds[0])]
     order += grounds[1:] + [ga.shadowed(g) for g in grounds[1:]]
+    # then the 16 connected walls, by neighbour mask (N=1, E=2, S=4, W=8)
+    order += ga.wall_variants()
     tileset = canvas(ga.T * len(order), ga.T)
     for i, t in enumerate(order):
         tileset.alpha_composite(t, (i * ga.T, 0))
@@ -360,7 +363,8 @@ def main() -> None:
     rec(
         "tileset", "tiles/tileset.png", frameWidth=48, frameHeight=48,
         order=["ground", "wall", "box", "ground_shadow", "ground_1", "ground_2", "ground_3",
-               "ground_1_shadow", "ground_2_shadow", "ground_3_shadow"],
+               "ground_1_shadow", "ground_2_shadow", "ground_3_shadow",
+               *[f"wall_{m}" for m in range(16)]],
     )
 
     # Players: rows down/left/right/up; cols idle0 idle1 walk0..walk3.

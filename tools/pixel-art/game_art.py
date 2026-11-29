@@ -90,29 +90,33 @@ WOOD = [hx(c) for c in ("4a2a14", "6a3e1e", "8e5a2c", "b47a40", "d6a060", "efc68
 IRON = [hx(c) for c in ("2e3648", "4a5468", "6e7a90", "9aa6ba")]
 
 
+# One shared, tileable texture field for every ground variant, so any two
+# grass tiles meet without a seam; variants only differ in interior details.
+_GRASS_FIELD = value_noise(3, T, 8)
+_GRASS_FINE = value_noise(9, T, 4)
+
+
 def ground_tile(seed: int) -> Image.Image:
     """Grass: soft patches of three greens, blade tufts, the odd flower."""
     rnd = random.Random(seed)
-    noise = value_noise(seed * 7 + 1, T, 8)
     img = canvas(T, T)
     for y in range(T):
         for x in range(T):
-            n = noise(x, y) + (rnd.random() - 0.5) * 0.12
-            img.putpixel((x, y), GRASS[1] if n < 0.32 else GRASS[2] if n < 0.68 else GRASS[3])
-    # blade tufts: a lit tip over a shadowed root
-    for _ in range(5):
-        x, y = rnd.randrange(1, T - 3), rnd.randrange(2, T - 1)
+            n = _GRASS_FIELD(x, y) * 0.8 + _GRASS_FINE(x, y) * 0.2
+            img.putpixel((x, y), GRASS[1] if n < 0.36 else GRASS[2] if n < 0.64 else GRASS[3])
+    # details stay off the edges so neighbours still line up
+    for _ in range(4):
+        x, y = rnd.randrange(3, T - 5), rnd.randrange(4, T - 3)
         px(img, x, y - 1, GRASS[4])
         px(img, x + 2, y - 1, GRASS[4])
         px(img, x + 1, y - 2, GRASS[4])
         px(img, x + 1, y, GRASS[0])
         px(img, x, y, GRASS[1])
         px(img, x + 2, y, GRASS[1])
-    # a few dark specks for texture
-    for _ in range(6):
-        px(img, rnd.randrange(T), rnd.randrange(T), GRASS[0])
+    for _ in range(5):
+        px(img, rnd.randrange(2, T - 2), rnd.randrange(2, T - 2), GRASS[0])
     if seed % 2 == 1:  # a flower on every other variant
-        x, y = rnd.randrange(3, T - 4), rnd.randrange(3, T - 4)
+        x, y = rnd.randrange(5, T - 6), rnd.randrange(5, T - 6)
         c = FLOWERS[seed % len(FLOWERS)]
         for dx, dy in ((0, -1), (-1, 0), (1, 0), (0, 1)):
             px(img, x + dx, y + dy, c)
@@ -131,87 +135,129 @@ def shadowed(ground: Image.Image) -> Image.Image:
     return img
 
 
-def wall_tile() -> Image.Image:
-    """Indestructible stone block in 3/4 view: a worn top face and a brick front."""
-    rnd = random.Random(11)
+# Wall neighbour bits: which sides have another wall (off the map counts as wall).
+N, E, S, W = 1, 2, 4, 8
+TOP_H = 14  # rows of top face above the front face, when the front shows
+
+
+def wall_tile(mask: int = 0) -> Image.Image:
+    """A stone wall cell in 3/4 view that joins its wall neighbours.
+
+    Two faces: a pale top face lit from the top left, and a darker brick front
+    face that shows only where the cell below is open. Outlines and bevels
+    are drawn only on sides that meet open ground, and the stone texture and
+    brick bond line up across cells, so a run of walls reads as one mass.
+    """
     img = canvas(T, T)
-    rect(img, 0, 0, T, T, INK)
-    top_h = 9
-    # top face: a slab lit from the top left, with a bevel and a few cracks
-    noise = value_noise(5, T, 6)
-    for y in range(1, top_h):
-        for x in range(1, T - 1):
-            n = noise(x, y)
-            img.putpixel((x, y), STONE[4] if n < 0.55 else STONE[5] if n > 0.8 else STONE[4])
-    rect(img, 1, 1, T - 2, 1, STONE[5])
-    rect(img, 1, 1, 1, top_h - 1, STONE[5])
-    rect(img, T - 2, 2, 1, top_h - 2, STONE[3])
-    rect(img, 2, top_h - 1, T - 3, 1, STONE[3])
-    for x, y in ((6, 3), (7, 4), (8, 4), (16, 5), (17, 6), (15, 4)):
-        px(img, x, y, STONE[3])
-    px(img, 4, 2, WHITE)
-    # the lip under the top face
-    rect(img, 1, top_h, T - 2, 1, STONE[0])
-    # front: two courses of bricks, each lit on top and shaded at the bottom
-    courses = [(top_h + 1, 6, [0, 9, 17, T]), (top_h + 8, 5, [0, 5, 13, T])]
+    front = not (mask & S)
+    top_bottom = TOP_H if front else T  # top face rows [0, top_bottom)
+
+    # --- top face
+    # paving slabs, 12px rows in a staggered bond; seams sit on the same
+    # grid in every cell, so they run on unbroken across a wall
+    rect(img, 0, 0, T, top_bottom, STONE[4])
+    rnd = random.Random(100 + mask)
+    for row_y in (0, 12):
+        joints = (4, 16) if row_y == 0 else (10, 22)
+        for y in range(row_y, min(row_y + 12, top_bottom)):
+            for jx in joints:
+                px(img, jx, y, STONE[3])
+        if row_y + 11 < top_bottom:
+            rect(img, 0, row_y + 11, T, 1, STONE[3])  # seam under the row
+            rect(img, 0, row_y + 12 if row_y + 12 < top_bottom else row_y + 11, 0, 0, STONE[5])
+        for jx in joints:  # lit edge on the slab after each joint
+            for y in range(row_y, min(row_y + 11, top_bottom)):
+                px(img, jx + 1, y, STONE[5]) if (y - row_y) % 5 == 0 else None
+    # a few worn flecks
+    for _ in range(3):
+        x, y = rnd.randrange(3, T - 4), rnd.randrange(3, max(4, top_bottom - 3))
+        px(img, x, y, STONE[5])
+    # bevels where the top face meets open ground: lit on the north and west,
+    # shaded on the east; ink outline outside them
+    if not mask & N:
+        rect(img, 0, 0, T, 1, INK)
+        rect(img, 0, 1, T, 1, WHITE)
+    if not mask & W:
+        rect(img, 0, 0, 1, top_bottom, INK)
+        rect(img, 1, 1 if not mask & N else 0, 1, top_bottom - (1 if not mask & N else 0), STONE[5])
+    if not mask & E:
+        rect(img, T - 1, 0, 1, top_bottom, INK)
+        rect(img, T - 2, 1 if not mask & N else 0, 1, top_bottom - (1 if not mask & N else 0), STONE[3])
+    # round the exposed outer corners
+    if not mask & N and not mask & W:
+        px(img, 0, 0, CLEAR)
+        px(img, 1, 1, INK)
+    if not mask & N and not mask & E:
+        px(img, T - 1, 0, CLEAR)
+        px(img, T - 2, 1, INK)
+
+    if not front:
+        return img
+
+    # --- the edge between the faces: a bright lip, then the shadow under it
+    rect(img, 0, TOP_H - 1, T, 1, STONE[5])
+    rect(img, 0, TOP_H, T, 1, STONE[0])
+    # --- front face: two courses of running-bond bricks, joints every 12px so
+    # they continue into neighbouring walls
+    fy0, fy1 = TOP_H + 1, T - 1
+    rect(img, 0, fy0, T, fy1 - fy0, STONE[2])
+    courses = [(fy0, 4, (0, 12)), (fy0 + 4, 4, (6, 18))]
     for y0, h, joints in courses:
-        for a, b in zip(joints, joints[1:]):
-            x0, x1 = max(1, a + (1 if a else 0)), min(T - 1, b)
-            if x1 - x0 < 1:
-                continue
-            rect(img, x0, y0, x1 - x0, h, STONE[2])
-            rect(img, x0, y0, x1 - x0, 1, STONE[3])
-            rect(img, x0, y0 + h - 1, x1 - x0, 1, STONE[1])
-            px(img, x0, y0, STONE[4])
-            for _ in range(2):
-                px(img, rnd.randrange(x0, x1), rnd.randrange(y0 + 1, y0 + h - 1), STONE[1])
-        rect(img, 1, y0 + h, T - 2, 1, STONE[0])  # mortar
-    for x in (9, 17):
-        rect(img, x, top_h + 1, 1, 6, STONE[0])
-    for x in (5, 13):
-        rect(img, x, top_h + 8, 1, 5, STONE[0])
-    # moss creeping in at the base
-    for x in (2, 3, 4, 19, 20):
-        px(img, x, T - 2, MOSS[1 if x % 2 else 0])
-    px(img, 3, T - 3, MOSS[1])
-    px(img, 20, T - 3, MOSS[0])
+        rect(img, 0, y0, T, 1, STONE[3])  # each course lit along its top
+        rect(img, 0, y0 + h - 1, T, 1, STONE[1])  # and shaded along its bottom
+        for jx in joints:
+            rect(img, jx, y0, 1, h, STONE[0])
+            px(img, jx + 1, y0, STONE[4])
+    rect(img, 0, fy1 - 1, T, 1, STONE[1])
+    rect(img, 0, fy1, T, 1, INK)  # base outline on the ground
+    if not mask & W:
+        rect(img, 0, TOP_H - 1, 1, T - TOP_H + 1, INK)
+    if not mask & E:
+        rect(img, T - 1, TOP_H - 1, 1, T - TOP_H + 1, INK)
+    # moss creeping up at the base here and there
+    for x in rnd.sample(range(2, T - 2), 3):
+        px(img, x, fy1 - 1, MOSS[x % 2])
+        if x % 3 == 0:
+            px(img, x, fy1 - 2, MOSS[1])
     return img
 
 
+def wall_variants() -> list[Image.Image]:
+    """All 16 neighbour masks, in mask order (mask = N|E|S|W bits)."""
+    return [wall_tile(m) for m in range(16)]
+
+
 def box_tile(ground: Image.Image | None = None) -> Image.Image:
-    """Breakable crate: a plank lid, three front planks, iron corner brackets."""
+    """Breakable crate in 3/4 view: a plank lid on top, a plank front below."""
     img = ground.copy() if ground else canvas(T, T)
-    # contact shadow on the grass
-    if ground:
+    if ground:  # contact shadow on the grass
         for x in range(2, T - 1):
             blend(img, x, T - 1, INK, 0.5)
-        for y in range(4, T - 1):
-            blend(img, T - 2, y, INK, 0.35)
-    x0, y0, w, h = 1, 1, T - 3, T - 3
-    rect(img, x0, y0, w, h, INK)
-    lid = 6
-    # lid: two planks seen from above
-    rect(img, x0 + 1, y0 + 1, w - 2, lid, WOOD[4])
-    rect(img, x0 + 1, y0 + 1, w - 2, 1, WOOD[5])
-    rect(img, x0 + 1, y0 + 1 + lid // 2, w - 2, 1, WOOD[2])
-    for gx in (5, 12, 17):
-        px(img, gx, y0 + 2, WOOD[3])
-        px(img, gx + 1, y0 + 2, WOOD[3])
-    rect(img, x0 + 1, y0 + lid + 1, w - 2, 1, WOOD[0])
-    # front: three vertical planks with grain, lit left edges
-    fy, fh = y0 + lid + 2, h - lid - 3
-    plank_w = (w - 2) // 3
-    for i in range(3):
-        px0 = x0 + 1 + i * plank_w
-        pw = plank_w if i < 2 else (w - 2) - 2 * plank_w
-        rect(img, px0, fy, pw, fh, WOOD[3])
-        rect(img, px0, fy, 1, fh, WOOD[4])
-        rect(img, px0 + pw - 1, fy, 1, fh, WOOD[1])
-        for gy in range(fy + 2, fy + fh - 1, 4):
-            rect(img, px0 + 2, gy + (i % 2), max(1, pw - 4), 1, WOOD[2])
-    rect(img, x0 + 1, fy + fh - 1, w - 2, 1, WOOD[0])
-    # iron brackets on the corners, with rivets
-    for cx, cy in ((x0 + 1, y0 + 1), (x0 + w - 4, y0 + 1), (x0 + 1, fy + fh - 4), (x0 + w - 4, fy + fh - 4)):
+        for y in range(5, T - 1):
+            blend(img, T - 1, y, INK, 0.3)
+    x0, y0, x1, y1 = 1, 1, T - 2, T - 2  # outline box, inclusive
+    lid_bottom = 11  # last row of the lid (top face)
+    rect(img, x0, y0, x1 - x0 + 1, y1 - y0 + 1, INK)
+    # lid: three planks running left to right, lit edge on each
+    rect(img, x0 + 1, y0 + 1, x1 - x0 - 1, lid_bottom - y0, WOOD[4])
+    for py in (y0 + 1, y0 + 4, y0 + 7):
+        rect(img, x0 + 1, py, x1 - x0 - 1, 1, WOOD[5])
+        rect(img, x0 + 1, py + 2, x1 - x0 - 1, 1, WOOD[3])
+    for gx, gy in ((6, 3), (14, 6), (9, 9), (17, 3)):
+        rect(img, gx, gy, 2, 1, WOOD[3])
+    # the lip where the lid meets the front, and the shadow under it
+    rect(img, x0 + 1, lid_bottom, x1 - x0 - 1, 1, WOOD[5])
+    rect(img, x0 + 1, lid_bottom + 1, x1 - x0 - 1, 1, WOOD[0])
+    # front: vertical planks in shade
+    fy0, fy1 = lid_bottom + 2, y1 - 1
+    rect(img, x0 + 1, fy0, x1 - x0 - 1, fy1 - fy0 + 1, WOOD[2])
+    for px0 in (x0 + 1, x0 + 7, x0 + 13):
+        rect(img, px0, fy0, 1, fy1 - fy0 + 1, WOOD[3])
+        rect(img, px0 + 5, fy0, 1, fy1 - fy0 + 1, WOOD[1])
+        rect(img, px0 + 2, fy0 + 3, 2, 1, WOOD[1])
+    rect(img, x0 + 1, fy1, x1 - x0 - 1, 1, WOOD[1])
+    # iron corner brackets with rivets: on the lid's top corners and the base
+    for cx, cy in ((x0 + 1, y0 + 1), (x1 - 3, y0 + 1), (x0 + 1, fy1 - 2), (x1 - 3, fy1 - 2)):
         rect(img, cx, cy, 3, 3, IRON[1])
         px(img, cx, cy, IRON[3])
         px(img, cx + 1, cy + 1, IRON[2])

@@ -26,11 +26,13 @@ import {
   FEET_BELOW,
   GroundTile,
   PLAYER_ORIGIN_Y,
+  WallSide,
   Tex,
   createAnims,
   playFx,
   playerColor,
   preloadArt,
+  wallTile,
 } from "./art";
 import { h } from "../ui/dom";
 
@@ -131,7 +133,7 @@ export class GameScene extends Phaser.Scene {
     // varied ground. Boxes start hidden; syncBoxes() shows the ones the
     // server has.
     const data = MAP.map((cells, row) =>
-      cells.map((t, col) => (t === Tile.Wall ? Tile.Wall : this.groundTile(col, row))),
+      cells.map((t, col) => (t === Tile.Wall ? this.wallTileAt(col, row) : this.groundTile(col, row))),
     );
     const map = this.make.tilemap({ data, tileWidth: TILE, tileHeight: TILE });
     const tileset = map.addTilesetImage(Tex.tileset)!;
@@ -146,6 +148,18 @@ export class GameScene extends Phaser.Scene {
     const v = (col * 7 + row * 13) % 4;
     const above = row > 0 && (MAP[row - 1][col] === Tile.Wall || this.boxes.has(boxKey(col, row - 1)));
     return above ? GroundTile.shaded(v) : GroundTile.plain(v);
+  }
+
+  /** The connected wall frame for a wall cell: joins every neighbouring wall (and the map edge). */
+  private wallTileAt(col: number, row: number) {
+    const wall = (c: number, r: number) =>
+      r < 0 || c < 0 || r >= ROWS || c >= COLS || MAP[r][c] === Tile.Wall;
+    let mask = 0;
+    if (wall(col, row - 1)) mask |= WallSide.N;
+    if (wall(col + 1, row)) mask |= WallSide.E;
+    if (wall(col, row + 1)) mask |= WallSide.S;
+    if (wall(col - 1, row)) mask |= WallSide.W;
+    return wallTile(mask);
   }
 
   // ---------- HUD ----------

@@ -41,6 +41,10 @@ export const GroundTile = {
   shaded: (v: number) => (v === 0 ? 3 : 6 + v),
 } as const;
 
+/** Tileset frame for a wall, by which neighbours are walls too (N=1, E=2, S=4, W=8). */
+export const wallTile = (mask: number) => 10 + mask;
+export const WallSide = { N: 1, E: 2, S: 4, W: 8 } as const;
+
 export type ButtonVariant = "primary" | "secondary" | "danger" | "neutral";
 
 export type FxName = keyof typeof manifest.fx;
