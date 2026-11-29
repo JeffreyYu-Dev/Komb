@@ -1,11 +1,9 @@
 import Phaser from 'phaser';
 import Player from './entities/Player';
-import Bomb from './entities/Bomb';
 
 class GameScene extends Phaser.Scene {
     private player!: Player;
     private keys!: Record<string, Phaser.Input.Keyboard.Key>;
-    private bombs!: Bomb;
 
     constructor() {
         super("GameScene");
@@ -14,9 +12,6 @@ class GameScene extends Phaser.Scene {
     create() {
         // Create a blue square at position (400, 300)
         this.player = new Player("1", this.add.rectangle(400, 300, 50, 25, 0x3498db));
-
-        // Initialize bomb
-        this.bombs = new Bomb();
 
         // Register WASAD keyboard controls
         this.keys = this.input.keyboard!.addKeys("W, A, S, D, SPACE") as Record<string, Phaser.Input.Keyboard.Key>;
