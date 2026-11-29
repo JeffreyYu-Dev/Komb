@@ -67,6 +67,7 @@ Subscriptions replicate database rows to clients in real-time.
 4. **React to changes**: Use callbacks (`onInsert`, `onDelete`, `onUpdate`)
 
 Best practices:
+
 - Group subscriptions by lifetime
 - Subscribe before unsubscribing when updating subscriptions
 - Avoid overlapping queries
@@ -93,7 +94,6 @@ Lifecycle: Write → Compile → Publish (`spacetime publish`) → Hot-swap (rep
 - Always use `ctx.sender` / `ctx.Sender` / `ctx.sender()` for authorization.
 
 SpacetimeDB works with many OIDC providers, including SpacetimeAuth (built-in), Auth0, Clerk, Keycloak, Google, and GitHub.
-
 
 # SpacetimeDB CLI
 
@@ -213,42 +213,46 @@ spacetime logout
 
 ## Default Servers
 
-| Name | URL | Description |
-|------|-----|-------------|
+| Name        | URL                                 | Description                |
+| ----------- | ----------------------------------- | -------------------------- |
 | `maincloud` | `https://maincloud.spacetimedb.com` | Production cloud (default) |
-| `local` | `http://127.0.0.1:3000` | Local development server |
+| `local`     | `http://127.0.0.1:3000`             | Local development server   |
 
 ## Common Flags
 
-| Flag | Short | Description |
-|------|-------|-------------|
-| `--server` | `-s` | Target server (nickname, hostname, or URL) |
-| `--yes` | `-y` | Non-interactive mode (skip confirmations) |
-| `--anonymous` | | Use anonymous identity |
-| `--module-path` | `-p` | Path to module project |
-| `--no-config` | | Ignore `spacetime.json` project configuration |
+| Flag            | Short | Description                                   |
+| --------------- | ----- | --------------------------------------------- |
+| `--server`      | `-s`  | Target server (nickname, hostname, or URL)    |
+| `--yes`         | `-y`  | Non-interactive mode (skip confirmations)     |
+| `--anonymous`   |       | Use anonymous identity                        |
+| `--module-path` | `-p`  | Path to module project                        |
+| `--no-config`   |       | Ignore `spacetime.json` project configuration |
 
 ## Troubleshooting
 
 ### "Not logged in"
+
 ```bash
 spacetime login
 # Or use --anonymous for public operations
 ```
 
 ### "Server not responding"
+
 ```bash
 spacetime server ping <server>
 # For local: ensure spacetime start is running
 ```
 
 ### "Schema conflict"
+
 ```bash
 # Clear data and republish
 spacetime publish my-db --delete-data=always --yes
 ```
 
 ### "Build failed"
+
 ```bash
 # Check Rust/C# toolchain
 rustup show
@@ -262,7 +266,6 @@ rustup target add wasm32-unknown-unknown
 **Client SDKs:** TypeScript, C#, Rust, Unreal Engine
 **CLI `generate` targets:** TypeScript, C#, Rust, Unreal C++
 
-
 # SpacetimeDB TypeScript SDK Reference
 
 ## Module Structure
@@ -270,25 +273,25 @@ rustup target add wasm32-unknown-unknown
 Tables are built with `table()`, bound with `schema()`, and exported as default. Reducers and lifecycle hooks are `export const`:
 
 ```typescript
-import { schema, table, t } from 'spacetimedb/server';
+import { schema, table, t } from "spacetimedb/server";
 
 const scoreRecord = table(
-  { name: 'score_record', public: true },
+  { name: "score_record", public: true },
   {
     id: t.u64().primaryKey().autoInc(),
     owner: t.identity(),
     value: t.u32(),
-  }
+  },
 );
 
-const spacetimedb = schema({ scoreRecord });  // ONE object, not spread args
+const spacetimedb = schema({ scoreRecord }); // ONE object, not spread args
 export default spacetimedb;
 
 export const addRecord = spacetimedb.reducer(
   { value: t.u32() },
   (ctx, { value }) => {
     ctx.db.scoreRecord.insert({ id: 0n, owner: ctx.sender, value });
-  }
+  },
 );
 ```
 
@@ -302,11 +305,15 @@ Schema builders and module exports come from `spacetimedb/server`. Runtime value
 
 ```typescript
 import {
-  schema, table, t, SenderError,
-  type InferSchema, type ReducerCtx,
-} from 'spacetimedb/server';
-import { ConnectionId, ScheduleAt, Timestamp } from 'spacetimedb';
-import { Range } from 'spacetimedb/server';
+  schema,
+  table,
+  t,
+  SenderError,
+  type InferSchema,
+  type ReducerCtx,
+} from "spacetimedb/server";
+import { ConnectionId, ScheduleAt, Timestamp } from "spacetimedb";
+import { Range } from "spacetimedb/server";
 ```
 
 ## Tables
@@ -315,12 +322,12 @@ import { Range } from 'spacetimedb/server';
 
 ```typescript
 const entity = table(
-  { name: 'entity', public: true },
+  { name: "entity", public: true },
   {
     identity: t.identity().primaryKey(),
     name: t.string(),
     active: t.bool(),
-  }
+  },
 );
 ```
 
@@ -332,21 +339,21 @@ Options: `name` (snake_case, recommended), `public: true`, `event: true`, `index
 
 Every column is a `t` builder value:
 
-| Builder | JS type | Notes |
-|---------|---------|-------|
-| `t.u8()` / `t.u16()` / `t.u32()` | number | |
-| `t.i8()` / `t.i16()` / `t.i32()` | number | |
-| `t.u64()` | bigint | Use `0n` literals |
-| `t.i64()` | bigint | Use `0n` literals |
-| `t.u128()` / `t.i128()` / `t.u256()` / `t.i256()` | bigint | |
-| `t.f64()` / `t.f32()` | number | |
-| `t.bool()` | boolean | |
-| `t.string()` | string | |
-| `t.identity()` | Identity | |
-| `t.connectionId()` | ConnectionId | |
-| `t.timestamp()` | Timestamp | |
-| `t.timeDuration()` | TimeDuration | |
-| `t.scheduleAt()` | ScheduleAt | |
+| Builder                                           | JS type      | Notes             |
+| ------------------------------------------------- | ------------ | ----------------- |
+| `t.u8()` / `t.u16()` / `t.u32()`                  | number       |                   |
+| `t.i8()` / `t.i16()` / `t.i32()`                  | number       |                   |
+| `t.u64()`                                         | bigint       | Use `0n` literals |
+| `t.i64()`                                         | bigint       | Use `0n` literals |
+| `t.u128()` / `t.i128()` / `t.u256()` / `t.i256()` | bigint       |                   |
+| `t.f64()` / `t.f32()`                             | number       |                   |
+| `t.bool()`                                        | boolean      |                   |
+| `t.string()`                                      | string       |                   |
+| `t.identity()`                                    | Identity     |                   |
+| `t.connectionId()`                                | ConnectionId |                   |
+| `t.timestamp()`                                   | Timestamp    |                   |
+| `t.timeDuration()`                                | TimeDuration |                   |
+| `t.scheduleAt()`                                  | ScheduleAt   |                   |
 
 Modifiers: `.primaryKey()`, `.autoInc()`, `.unique()`, `.index('btree')`, `.default(value)`.
 
@@ -377,7 +384,7 @@ The published module's **entry file must export the schema as default**. If you 
 
 ```typescript
 // index.ts
-export { default } from './schema';   // re-export the schema for the module entry
+export { default } from "./schema"; // re-export the schema for the module entry
 ```
 
 ## Reducers
@@ -401,13 +408,13 @@ Reducer args accept any column type, including arrays of custom types: `{ splits
 ## DB Operations
 
 ```typescript
-ctx.db.scoreRecord.insert({ id: 0n, owner: ctx.sender, value: 1 });  // Insert (0n for autoInc)
-ctx.db.scoreRecord.id.find(recordId);                     // Find by PK → row | null
-ctx.db.entity.identity.find(ctx.sender);                   // Find by unique column
-[...ctx.db.post.authorId.filter(authorId)];                // Filter → spread to Array
-[...ctx.db.entity.iter()];                                 // All rows → Array
-ctx.db.scoreRecord.id.update({ ...existing, value: 2 });  // Update (spread + override)
-ctx.db.scoreRecord.id.delete(recordId);                   // Delete by PK
+ctx.db.scoreRecord.insert({ id: 0n, owner: ctx.sender, value: 1 }); // Insert (0n for autoInc)
+ctx.db.scoreRecord.id.find(recordId); // Find by PK → row | null
+ctx.db.entity.identity.find(ctx.sender); // Find by unique column
+[...ctx.db.post.authorId.filter(authorId)]; // Filter → spread to Array
+[...ctx.db.entity.iter()]; // All rows → Array
+ctx.db.scoreRecord.id.update({ ...existing, value: 2 }); // Update (spread + override)
+ctx.db.scoreRecord.id.delete(recordId); // Delete by PK
 ```
 
 Insert through the table accessor (`ctx.db.scoreRecord.insert(...)`). Primary-key, unique, and index accessors support lookup or mutation of existing rows, but do not have `insert(...)`.
@@ -446,19 +453,21 @@ function findRecord(ctx: Ctx, id: bigint) {
 
 ```typescript
 // Auth: ctx.sender is the caller's Identity
-if (!row.owner.equals(ctx.sender)) throw new SenderError('unauthorized');
+if (!row.owner.equals(ctx.sender)) throw new SenderError("unauthorized");
 
 // ctx.connectionId: the per-connection id, NULLABLE (ConnectionId | null) — null-check before use.
 // One Identity can hold several connections (multiple tabs/devices).
-if (ctx.connectionId) { /* ... */ }
+if (ctx.connectionId) {
+  /* ... */
+}
 
 // Server timestamp (deterministic per reducer call)
 ctx.db.item.insert({ id: 0n, createdAt: ctx.timestamp });
 
 // Deterministic RNG
-const f: number = ctx.random();                          // [0.0, 1.0)
-const roll: number = ctx.random.integerInRange(1, 6);    // safe JS number bounds/result, inclusive
-const storedRoll: bigint = BigInt(roll);                 // convert the result for an i64/u64 column
+const f: number = ctx.random(); // [0.0, 1.0)
+const roll: number = ctx.random.integerInRange(1, 6); // safe JS number bounds/result, inclusive
+const storedRoll: bigint = BigInt(roll); // convert the result for an i64/u64 column
 const bytes: Uint8Array = ctx.random.fill(new Uint8Array(16));
 
 // Client: Timestamp → Date
@@ -472,13 +481,15 @@ Construct a `ConnectionId` from its numeric representation with `new ConnectionI
 Construct exact timestamps with `new Timestamp(micros)` after importing `Timestamp` from `spacetimedb`. Inclusive index ranges use `Range` from `spacetimedb/server`:
 
 ```typescript
-import { Timestamp } from 'spacetimedb';
-import { Range } from 'spacetimedb/server';
+import { Timestamp } from "spacetimedb";
+import { Range } from "spacetimedb/server";
 
-ctx.db.shipment.deliverBy.filter(new Range(
-  { tag: 'included', value: new Timestamp(1_000n) },
-  { tag: 'included', value: new Timestamp(2_000n) },
-));
+ctx.db.shipment.deliverBy.filter(
+  new Range(
+    { tag: "included", value: new Timestamp(1_000n) },
+    { tag: "included", value: new Timestamp(2_000n) },
+  ),
+);
 ```
 
 ## Scheduled Tables
@@ -486,19 +497,24 @@ ctx.db.shipment.deliverBy.filter(new Range(
 The reducer or procedure referenced by a table's `scheduled` option must be exported.
 
 ```typescript
-import { ScheduleAt } from 'spacetimedb';   // ScheduleAt comes from the root package
+import { ScheduleAt } from "spacetimedb"; // ScheduleAt comes from the root package
 
-const tickTimer = table({
-  name: 'tick_timer',
-}, {
-  scheduledId: t.u64().primaryKey().autoInc(),
-  scheduledAt: t.scheduleAt(),
-});
+const tickTimer = table(
+  {
+    name: "tick_timer",
+  },
+  {
+    scheduledId: t.u64().primaryKey().autoInc(),
+    scheduledAt: t.scheduleAt(),
+  },
+);
 
 export const tick = spacetimedb.reducer(
   { onSchedule: tickTimer },
   { timer: tickTimer.rowType },
-  (ctx, { timer }) => { /* timer row auto-deleted after this runs */ }
+  (ctx, { timer }) => {
+    /* timer row auto-deleted after this runs */
+  },
 );
 
 // `onSchedule` also works for scheduled procedures whose return type is `t.unit()`.
@@ -515,16 +531,19 @@ export const tick = spacetimedb.reducer(
 
 ```typescript
 // Product type (struct):
-const Position = t.object('Position', { x: t.i32(), y: t.i32() });
-const entity = table({ name: 'entity' }, {
-  id: t.u64().primaryKey().autoInc(),
-  pos: Position,
-});
+const Position = t.object("Position", { x: t.i32(), y: t.i32() });
+const entity = table(
+  { name: "entity" },
+  {
+    id: t.u64().primaryKey().autoInc(),
+    pos: Position,
+  },
+);
 
 // Sum type (tagged union):
-const Shape = t.enum('Shape', {
+const Shape = t.enum("Shape", {
   circle: t.i32(),
-  rectangle: t.object('Rect', { w: t.i32(), h: t.i32() }),
+  rectangle: t.object("Rect", { w: t.i32(), h: t.i32() }),
 });
 // Values: { tag: 'circle', value: 10 }
 ```
@@ -542,23 +561,23 @@ Both `spacetimedb.view(...)` and `spacetimedb.anonymousView(...)` take three arg
 ```typescript
 // Anonymous view (same for all clients):
 export const activeUsers = spacetimedb.anonymousView(
-  { name: 'active_users', public: true },
+  { name: "active_users", public: true },
   t.array(entity.rowType),
-  (ctx) => [...ctx.db.entity.iter()].filter(e => e.active)
+  (ctx) => [...ctx.db.entity.iter()].filter((e) => e.active),
 );
 
 // Per-user view (varies by ctx.sender):
 export const myProfile = spacetimedb.view(
-  { name: 'my_profile', public: true },
+  { name: "my_profile", public: true },
   t.option(entity.rowType),
-  (ctx) => ctx.db.entity.identity.find(ctx.sender) ?? undefined
+  (ctx) => ctx.db.entity.identity.find(ctx.sender) ?? undefined,
 );
 ```
 
 For a procedural view primary key, define the output with `t.row` and mark its field `.primaryKey()`:
 
 ```typescript
-const CatalogKey = t.row('CatalogKey', {
+const CatalogKey = t.row("CatalogKey", {
   sku: t.u64().primaryKey(),
   label: t.string(),
 });
@@ -567,11 +586,12 @@ const CatalogKey = t.row('CatalogKey', {
 Query-builder views use `ctx.from` and return the query directly. Because a query returns a row set, declare its return schema as `t.array(tableName.rowType)`. Use `where` for predicates and `rightSemijoin` when the result should contain right-side rows that have a matching left-side row:
 
 ```typescript
-ctx => ctx.from.article.where(article => article.published.eq(true))
-ctx => ctx.from.subscription.rightSemijoin(
-  ctx.from.account,
-  (subscription, account) => subscription.accountId.eq(account.id)
-)
+(ctx) => ctx.from.article.where((article) => article.published.eq(true));
+(ctx) =>
+  ctx.from.subscription.rightSemijoin(
+    ctx.from.account,
+    (subscription, account) => subscription.accountId.eq(account.id),
+  );
 ```
 
 The method name identifies which side is returned: `A.leftSemijoin(B, ...)` returns rows from `A`, while `A.rightSemijoin(B, ...)` returns rows from `B`. To return one table's rows when another table has a match, put the returned table on the corresponding side. Semijoins do not project combined columns from both tables.
@@ -582,7 +602,7 @@ Procedural views read through `ctx.db` and return materialized values such as ar
 
 ```typescript
 export const privateNoteFilter = spacetimedb.clientVisibilityFilter.sql(
-  'SELECT * FROM owned_row WHERE owner = :sender'
+  "SELECT * FROM owned_row WHERE owner = :sender",
 );
 ```
 
@@ -593,12 +613,12 @@ export const privateNoteFilter = spacetimedb.clientVisibilityFilter.sql(
 Procedures declare argument and return types:
 
 ```typescript
-const Result = t.object('Result', { value: t.string() });
+const Result = t.object("Result", { value: t.string() });
 
 export const inspect = spacetimedb.procedure(
   { input: t.string() },
   Result,
-  (_ctx, { input }) => ({ value: input })
+  (_ctx, { input }) => ({ value: input }),
 );
 ```
 
@@ -617,19 +637,21 @@ Inbound HTTP uses `httpHandler`, `httpRouter`, `Router`, and `SyncResponse`:
 `httpHandler` and `httpRouter` are methods on the local `spacetimedb` schema value, not named imports.
 
 ```typescript
-import { Router, SyncResponse } from 'spacetimedb/server';
+import { Router, SyncResponse } from "spacetimedb/server";
 
-export const health = spacetimedb.httpHandler((_ctx, _request) =>
-  new SyncResponse('ok', {
-    status: 200,
-    headers: { 'content-type': 'text/plain' },
-  })
+export const health = spacetimedb.httpHandler(
+  (_ctx, _request) =>
+    new SyncResponse("ok", {
+      status: 200,
+      headers: { "content-type": "text/plain" },
+    }),
 );
-export const routes = spacetimedb.httpRouter(new Router().get('/health', health));
+export const routes = spacetimedb.httpRouter(
+  new Router().get("/health", health),
+);
 ```
 
 Handlers are synchronous: return `SyncResponse` directly rather than marking the callback `async`. Pass the exported `httpHandler(...)` value to the router, not its raw callback. The router selects the path, while a handler reads request data with APIs such as `request.text()`; `Request` has no `path` property. A handler context does not expose `ctx.db`; use `ctx.withTx(tx => ...)` when a handler needs transactional database access.
-
 
 # SpacetimeDB TypeScript Client
 
@@ -715,10 +737,10 @@ export default function App() {
 ## Vanilla (non-React)
 
 ```typescript
-import { DbConnection, tables } from './module_bindings';
+import { DbConnection, tables } from "./module_bindings";
 
-const HOST = 'wss://maincloud.spacetimedb.com';
-const DATABASE = 'my_module';
+const HOST = "wss://maincloud.spacetimedb.com";
+const DATABASE = "my_module";
 const TOKEN_KEY = `${HOST}/${DATABASE}/auth_token`;
 
 const conn = DbConnection.builder()
@@ -728,17 +750,17 @@ const conn = DbConnection.builder()
   .withAutomaticReconnect()
   .onConnect((_conn, identity, token) => {
     localStorage.setItem(TOKEN_KEY, token);
-    console.log('Connected as:', identity.toHexString());
+    console.log("Connected as:", identity.toHexString());
   })
   .onDisconnect((_ctx, error, nextAttempt, delayMs) => {
     if (nextAttempt !== undefined) {
       console.warn(`Reconnect attempt ${nextAttempt} in ${delayMs} ms`, error);
     } else {
-      console.log('Connection ended', error);
+      console.log("Connection ended", error);
     }
   })
   .onConnectError((_ctx, error, nextAttempt, delayMs) => {
-    console.error('Connection failed:', error);
+    console.error("Connection failed:", error);
     if (nextAttempt !== undefined) {
       console.log(`Retry ${nextAttempt} in ${delayMs} ms`);
     }
@@ -746,14 +768,17 @@ const conn = DbConnection.builder()
   .build();
 
 // Register once; the SDK replays this subscription after reconnecting.
-const subscription = conn.subscriptionBuilder()
-  .onApplied(() => console.log('Ready'))
+const subscription = conn
+  .subscriptionBuilder()
+  .onApplied(() => console.log("Ready"))
   .subscribe([tables.user, tables.message]);
 
 // Row callbacks
-conn.db.user.onInsert((ctx, user) => console.log('Joined:', user.name));
-conn.db.user.onDelete((ctx, user) => console.log('Left:', user.name));
-conn.db.user.onUpdate((ctx, oldUser, newUser) => console.log('Updated:', newUser.name));
+conn.db.user.onInsert((ctx, user) => console.log("Joined:", user.name));
+conn.db.user.onDelete((ctx, user) => console.log("Left:", user.name));
+conn.db.user.onUpdate((ctx, oldUser, newUser) =>
+  console.log("Updated:", newUser.name),
+);
 ```
 
 ## Automatic Reconnect and Token Refresh
