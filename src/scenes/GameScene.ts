@@ -36,10 +36,27 @@ const POWERUP_STYLE: Record<number, { color: number; label: string }> = {
 const MOVE_SEND_MS = 50;
 const KICK_REACH = GAME.playerRadius + GAME.bombRadius + GAME.kickReach;
 
+// Kick debugging: draws the facing and kick directions and logs each kick.
+// Yellow = the way you face (aimAngle). Red = where the bomb would go if you
+// kicked now (bomb -> cursor). Green = the last kick actually sent.
+const DEBUG_KICK = true;
+const DEBUG_LINE = 120; // px
+const DEBUG_LAST_KICK_MS = 1500;
+
 export class GameScene extends Phaser.Scene {
   private keys!: Record<string, Phaser.Input.Keyboard.Key>;
   private layer!: Phaser.Tilemaps.TilemapLayer | Phaser.Tilemaps.TilemapGPULayer;
   private kickZone!: Phaser.GameObjects.Graphics;
+  private debug!: Phaser.GameObjects.Graphics;
+  private debugText!: Phaser.GameObjects.Text;
+  private lastKick: {
+    x: number;
+    y: number;
+    dirX: number;
+    dirY: number;
+    at: number;
+    result: string;
+  } | null = null;
 
   private players = new Map<string, Player>();
   private me: Player | null = null;
@@ -69,7 +86,21 @@ export class GameScene extends Phaser.Scene {
     this.lastSent = { x: NaN, y: NaN, at: 0 };
 
     this.createTilemap();
+    this.lastKick = null;
+    this.debug = this.add.graphics().setDepth(5).setVisible(DEBUG_KICK);
+    this.debugText = this.add
+      .text(0, 0, "", {
+        fontFamily: "monospace",
+        fontSize: "12px",
+        color: "#ffff66",
+        backgroundColor: "#000000aa",
+        padding: { x: 4, y: 2 },
+      })
+      .setOrigin(0.5, 1)
+      .setDepth(5)
+      .setVisible(DEBUG_KICK);
     this.kickZone = this.add.graphics().setDepth(1).setVisible(false);
+    // Bombs inside this wedge (towards the cursor) can be kicked.
     this.kickZone.fillStyle(0x74d9ff, 0.16);
     this.kickZone.beginPath();
     this.kickZone.moveTo(0, 0);
@@ -251,29 +282,122 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
-  private kickNearestBomb() {
-    if (!this.me) return;
+  /** The bomb E would kick right now: the nearest one in your kick cone. */
+  private findKickTarget() {
+    if (!this.me) return null;
+    // Facing (player -> cursor) picks which bombs can be kicked.
     const { x, y, rotation: aimAngle } = this.me.getSprite();
-    const dirX = Math.cos(aimAngle);
-    const dirY = Math.sin(aimAngle);
+    const faceX = Math.cos(aimAngle);
+    const faceY = Math.sin(aimAngle);
     const now = net.serverNowMicros();
-    let best: { id: bigint; dist: number } | null = null;
+
+    let best: { id: bigint; dist: number; x: number; y: number } | null = null;
     for (const bomb of this.bombs.values()) {
       if (!bomb.getIsActive()) continue;
       const p = bomb.position(now, this.isSolid);
       const dx = p.x - x;
       const dy = p.y - y;
-      if (!isInKickCone(dx, dy, dirX, dirY)) continue;
+      if (!isInKickCone(dx, dy, faceX, faceY)) continue;
       const dist = Math.hypot(dx, dy);
       if (dist <= KICK_REACH && (!best || dist < best.dist)) {
-        best = { id: bomb.getId(), dist };
+        best = { id: bomb.getId(), dist, x: p.x, y: p.y };
       }
     }
-    if (!best) return;
-    const bombId = best.id;
-    void net.call((c) =>
-      c.reducers.kickBomb({ bombId, power: GAME.kickSpeed, aimAngle }),
+    return best;
+  }
+
+  /** Bomb -> cursor. moveMe() already put the cursor in arena pixels. */
+  private kickDirection(bombX: number, bombY: number) {
+    const pointer = this.input.activePointer;
+    return { dirX: pointer.worldX - bombX, dirY: pointer.worldY - bombY };
+  }
+
+  private kickNearestBomb() {
+    if (!this.me) return;
+    const aimAngle = this.me.getSprite().rotation;
+    const target = this.findKickTarget();
+    if (!target) {
+      if (DEBUG_KICK) console.log("[kick] no bomb in your kick cone");
+      return;
+    }
+    const bombId = target.id;
+    const { dirX, dirY } = this.kickDirection(target.x, target.y);
+
+    // The server makes the direction length 1; the speed is `power`.
+    const args = { bombId, power: GAME.kickSpeed, aimAngle, dirX, dirY };
+    const kick = { x: target.x, y: target.y, dirX, dirY, at: this.time.now };
+    this.lastKick = { ...kick, result: "sent" };
+
+    void net
+      .call((c) => c.reducers.kickBomb(args))
+      .then((error) => {
+        if (this.lastKick?.at === kick.at) {
+          this.lastKick.result = error ?? "ok";
+        }
+        if (!DEBUG_KICK) return;
+        const deg = (a: number) => `${Math.round((a * 180) / Math.PI)}°`;
+        console.log(
+          `[kick] bomb ${bombId} face ${deg(aimAngle)} ` +
+            `dir ${deg(Math.atan2(dirY, dirX))} ->`,
+          error ?? "ok",
+        );
+      });
+  }
+
+  /** Redraw the kick debug lines (see DEBUG_KICK). */
+  private drawKickDebug() {
+    const g = this.debug;
+    g.clear();
+    if (!this.me) {
+      this.debugText.setText("");
+      return;
+    }
+    const { x, y, rotation: aimAngle } = this.me.getSprite();
+    const deg = (a: number) => Math.round((a * 180) / Math.PI);
+
+    // Yellow: facing.
+    g.lineStyle(2, 0xffff00, 1);
+    g.lineBetween(
+      x,
+      y,
+      x + Math.cos(aimAngle) * DEBUG_LINE,
+      y + Math.sin(aimAngle) * DEBUG_LINE,
     );
+
+    // Red: where a kick right now would send the target bomb.
+    let info = `face ${deg(aimAngle)}°`;
+    const target = this.findKickTarget();
+    if (target) {
+      const { dirX, dirY } = this.kickDirection(target.x, target.y);
+      const len = Math.hypot(dirX, dirY) || 1;
+      g.lineStyle(2, 0xff3333, 1);
+      g.strokeCircle(target.x, target.y, GAME.bombRadius + 3);
+      g.lineBetween(
+        target.x,
+        target.y,
+        target.x + (dirX / len) * DEBUG_LINE,
+        target.y + (dirY / len) * DEBUG_LINE,
+      );
+      info += `  kick ${deg(Math.atan2(dirY, dirX))}°`;
+    } else {
+      info += "  (no bomb in cone)";
+    }
+
+    // Green: the last kick sent, and what the server said.
+    const k = this.lastKick;
+    if (k && this.time.now - k.at < DEBUG_LAST_KICK_MS) {
+      const len = Math.hypot(k.dirX, k.dirY) || 1;
+      g.lineStyle(3, 0x33ff66, 1);
+      g.lineBetween(
+        k.x,
+        k.y,
+        k.x + (k.dirX / len) * DEBUG_LINE,
+        k.y + (k.dirY / len) * DEBUG_LINE,
+      );
+      info += `\nlast kick: ${k.result}`;
+    }
+
+    this.debugText.setPosition(x, y - GAME.playerRadius - 6).setText(info);
   }
 
   private moveMe(delta: number, kicking: boolean) {
@@ -326,6 +450,7 @@ export class GameScene extends Phaser.Scene {
         this.kickNearestBomb();
       }
     }
+    if (DEBUG_KICK) this.drawKickDebug();
 
     const now = net.serverNowMicros();
     for (const bomb of this.bombs.values()) {
