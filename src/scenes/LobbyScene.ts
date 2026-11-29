@@ -2,19 +2,29 @@ import Phaser from "phaser";
 import { SceneKeys, fadeIn, switchScene } from "./keys";
 import { MAX_PLAYERS, MIN_PLAYERS, net } from "../net";
 import { fadeOverlay, h, mountOverlay } from "../ui/dom";
+import { ART_BASE, addBackdrop, playerColor, preloadArt } from "./art";
 
-// ---------- shared styles ----------
+// ---------- shared styles (pixel-art classes live in styles.css) ----------
 
-const card =
-  "w-full max-w-md rounded-2xl border border-neutral-700 bg-neutral-900 p-6 text-neutral-100 shadow-2xl";
-const input =
-  "w-full rounded-lg border border-neutral-700 bg-neutral-800 px-3 py-2.5 text-base text-white placeholder:text-neutral-500 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-500/30";
-const btnBase =
-  "rounded-lg px-4 py-2.5 font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-40";
-const btnPrimary = `${btnBase} bg-sky-500 text-white hover:bg-sky-400 disabled:hover:bg-sky-500`;
-const btnSecondary = `${btnBase} border border-neutral-600 text-neutral-200 hover:bg-neutral-800 disabled:hover:bg-transparent`;
-const btnDanger = `${btnBase} text-rose-400 hover:bg-rose-500/10`;
-const label = "mb-1.5 block text-sm font-medium text-neutral-400";
+const card = "px-panel w-full max-w-md px-3 py-2 text-ink";
+const input = "px-input w-full px-3 py-2.5 text-lg";
+const btnPrimary = "px-btn px-btn-primary";
+const btnSecondary = "px-btn px-btn-secondary";
+const btnDanger = "px-btn px-btn-danger px-btn-sm";
+const btnSmall = "px-btn px-btn-sm";
+const label = "mb-1.5 block text-sm font-bold text-muted uppercase";
+const errorBox =
+  "hidden border-[3px] border-berry bg-berry/10 px-3 py-2 text-sm text-berry";
+const divider = "h-[3px] flex-1 bg-parchment-dark";
+
+/** A pixel-art icon (white with an ink outline), shown at 2x its native size. */
+function icon(name: string, extra = "") {
+  return h("img", {
+    src: `${ART_BASE}ui/icon_${name}.png`,
+    alt: "",
+    class: `pixelated size-5 shrink-0 ${extra}`,
+  });
+}
 
 // Create / join a lobby, then wait in it until the host starts the game.
 // The UI is HTML over the canvas (text inputs are painful in Phaser); it is
@@ -32,8 +42,13 @@ export class LobbyScene extends Phaser.Scene {
     super(SceneKeys.Lobby);
   }
 
+  preload() {
+    preloadArt(this);
+  }
+
   create() {
     fadeIn(this);
+    addBackdrop(this);
     this.view = null;
     this.busy = false;
     this.error = null;
@@ -97,7 +112,7 @@ export class LobbyScene extends Phaser.Scene {
     return h(
       "div",
       { class: `${card} text-center` },
-      h("p", { class: "text-neutral-400" }, statusText()),
+      h("p", { class: "text-lg text-muted" }, statusText()),
     );
   }
 
@@ -114,7 +129,7 @@ export class LobbyScene extends Phaser.Scene {
     });
 
     const code = h("input", {
-      class: `${input} text-center font-mono text-xl tracking-[0.3em] uppercase`,
+      class: `${input} text-center text-2xl font-bold tracking-[0.3em] uppercase`,
       placeholder: "ABCD",
       maxLength: 4,
       autocomplete: "off",
@@ -147,6 +162,7 @@ export class LobbyScene extends Phaser.Scene {
     const createBtn = h(
       "button",
       { class: `${btnPrimary} w-full`, on: { click: create } },
+      icon("play"),
       "Create lobby",
     );
     const joinBtn = h(
@@ -155,11 +171,9 @@ export class LobbyScene extends Phaser.Scene {
       "Join",
     );
 
-    const error = h("p", {
-      class: "hidden rounded-lg bg-rose-500/10 px-3 py-2 text-sm text-rose-300",
-    });
-    const status = h("p", { class: "text-sm text-amber-300" });
-    const activeGames = h("p", { class: "text-sm text-neutral-500" });
+    const error = h("p", { class: errorBox });
+    const status = h("p", { class: "text-sm font-bold text-sun" });
+    const activeGames = h("p", { class: "text-sm text-muted" });
 
     this.refs = {
       username,
@@ -177,7 +191,7 @@ export class LobbyScene extends Phaser.Scene {
     return h(
       "div",
       { class: card },
-      h("h1", { class: "mb-6 text-3xl font-bold" }, "Play PopTag"),
+      h("h1", { class: "mb-6 text-center text-4xl font-bold" }, "Play PopTag"),
       h(
         "div",
         { class: "space-y-5" },
@@ -185,10 +199,10 @@ export class LobbyScene extends Phaser.Scene {
         createBtn,
         h(
           "div",
-          { class: "flex items-center gap-3 text-sm text-neutral-500" },
-          h("div", { class: "h-px flex-1 bg-neutral-700" }),
+          { class: "flex items-center gap-3 text-sm text-muted" },
+          h("div", { class: divider }),
           "or join a friend",
-          h("div", { class: "h-px flex-1 bg-neutral-700" }),
+          h("div", { class: divider }),
         ),
         h(
           "div",
@@ -203,15 +217,16 @@ export class LobbyScene extends Phaser.Scene {
         "div",
         {
           class:
-            "mt-6 flex items-center justify-between border-t border-neutral-800 pt-4",
+            "mt-6 flex items-center justify-between border-t-[3px] border-parchment-dark pt-4",
         },
         h(
           "button",
           {
-            class: "text-sm text-neutral-400 hover:text-white",
+            class: btnSmall,
             on: { click: () => this.goTo(SceneKeys.Menu) },
           },
-          "← Back",
+          icon("back"),
+          "Back",
         ),
         activeGames,
       ),
@@ -239,13 +254,12 @@ export class LobbyScene extends Phaser.Scene {
 
   private buildLobby() {
     const codeEl = h("span", {
-      class: "font-mono text-4xl font-bold tracking-[0.25em]",
+      class: "text-5xl font-bold tracking-[0.25em]",
     });
     const copyBtn = h(
       "button",
       {
-        class:
-          "rounded-md px-2 py-1 text-sm text-neutral-400 hover:bg-neutral-800 hover:text-white",
+        class: btnSmall,
         on: {
           click: () => {
             const code = net.lobby()?.code;
@@ -259,13 +273,11 @@ export class LobbyScene extends Phaser.Scene {
       "Copy",
     );
 
-    const count = h("span", { class: "text-sm text-neutral-500" });
+    const count = h("span", { class: "text-sm font-bold text-muted" });
     const list = h("ul", { class: "space-y-2" });
-    const hint = h("p", { class: "text-center text-sm text-neutral-400" });
-    const error = h("p", {
-      class: "hidden rounded-lg bg-rose-500/10 px-3 py-2 text-sm text-rose-300",
-    });
-    const status = h("p", { class: "text-center text-sm text-amber-300" });
+    const hint = h("p", { class: "text-center text-sm text-muted" });
+    const error = h("p", { class: errorBox });
+    const status = h("p", { class: "text-center text-sm font-bold text-sun" });
 
     const ready = h("button", {
       class: `${btnSecondary} flex-1`,
@@ -277,12 +289,13 @@ export class LobbyScene extends Phaser.Scene {
         class: `${btnPrimary} flex-1`,
         on: { click: () => this.run((c) => c.reducers.startGame({})) },
       },
+      icon("play"),
       "Start game",
     );
     const leave = h(
       "button",
       {
-        class: `${btnDanger} text-sm`,
+        class: btnDanger,
         on: { click: () => this.run((c) => c.reducers.leaveLobby({})) },
       },
       "Leave lobby",
@@ -305,7 +318,7 @@ export class LobbyScene extends Phaser.Scene {
       h(
         "div",
         { class: "mb-6 text-center" },
-        h("p", { class: "mb-1 text-sm text-neutral-400" }, "Lobby code"),
+        h("p", { class: label }, "Lobby code"),
         h(
           "div",
           { class: "flex items-center justify-center gap-2" },
@@ -314,14 +327,14 @@ export class LobbyScene extends Phaser.Scene {
         ),
         h(
           "p",
-          { class: "mt-1 text-sm text-neutral-500" },
+          { class: "mt-1 text-sm text-muted" },
           "Share it so friends can join",
         ),
       ),
       h(
         "div",
         { class: "mb-2 flex items-baseline justify-between" },
-        h("h2", { class: "font-semibold" }, "Players"),
+        h("h2", { class: "text-xl font-bold" }, "Players"),
         count,
       ),
       list,
@@ -335,7 +348,7 @@ export class LobbyScene extends Phaser.Scene {
       ),
       h(
         "div",
-        { class: "mt-4 flex justify-center border-t border-neutral-800 pt-4" },
+        { class: "mt-4 flex justify-center border-t-[3px] border-parchment-dark pt-4" },
         leave,
       ),
     );
@@ -359,61 +372,59 @@ export class LobbyScene extends Phaser.Scene {
     r.list.replaceChildren(
       ...members.map((m) => {
         const isMe = net.isMe(m.id);
+        // Same colour the player will have in the arena.
+        const color = playerColor(m.id, members);
         return h(
           "li",
           {
-            class: `flex items-center gap-3 rounded-lg border px-3 py-2.5 ${
-              isMe
-                ? "border-sky-500/40 bg-sky-500/5"
-                : "border-neutral-800 bg-neutral-800/50"
+            class: `flex items-center gap-3 border-[3px] border-ink px-2 py-1.5 shadow-[inset_0_-3px_0_var(--color-parchment-dark)] ${
+              isMe ? "bg-parchment-light" : "bg-parchment"
             }`,
           },
-          h("span", {
-            class: `size-2.5 shrink-0 rounded-full ${m.online ? "bg-emerald-400" : "bg-neutral-600"}`,
+          h("img", {
+            src: `${ART_BASE}players/portrait_${color}.png`,
+            alt: color,
+            class: `pixelated size-12 shrink-0 ${m.online ? "" : "opacity-40 grayscale"}`,
             title: m.online ? "Online" : "Reconnecting",
           }),
           h(
             "span",
-            { class: "min-w-0 flex-1 truncate" },
-            m.username,
-            isMe && h("span", { class: "text-neutral-500" }, " (you)"),
-            m.isHost &&
-              h(
-                "span",
-                {
-                  class:
-                    "ml-2 rounded bg-amber-400/15 px-1.5 py-0.5 text-xs font-medium text-amber-300",
-                },
-                "Host",
-              ),
+            { class: "flex min-w-0 flex-1 items-center gap-1.5 text-lg font-bold" },
+            h("span", { class: "truncate" }, m.username),
+            isMe && h("span", { class: "shrink-0 font-normal text-muted" }, "(you)"),
+            m.isHost && icon("crown"),
             !m.online &&
               h(
                 "span",
-                { class: "ml-2 text-xs text-neutral-500" },
+                { class: "shrink-0 text-xs font-normal text-muted" },
                 "reconnecting…",
               ),
           ),
-          h(
-            "span",
-            {
-              class: `text-sm font-medium ${m.ready ? "text-emerald-400" : "text-neutral-500"}`,
-            },
-            m.ready ? "Ready" : "Not ready",
-          ),
+          m.ready
+            ? h(
+                "span",
+                {
+                  class:
+                    "flex items-center gap-1 border-[3px] border-ink bg-leaf px-1.5 py-0.5 text-sm font-bold text-parchment-light",
+                },
+                icon("check", "size-4"),
+                "Ready",
+              )
+            : h("span", { class: "text-sm text-muted" }, "Not ready"),
           amHost &&
             !isMe &&
             h(
               "button",
               {
-                class:
-                  "rounded px-2 py-1 text-xs text-neutral-400 hover:bg-rose-500/10 hover:text-rose-300",
+                class: "px-btn px-btn-danger px-btn-sm min-h-0! px-0!",
                 title: `Kick ${m.username}`,
+                ariaLabel: `Kick ${m.username}`,
                 on: {
                   click: () =>
                     this.run((c) => c.reducers.kickPlayer({ target: m.id })),
                 },
               },
-              "Kick",
+              icon("close"),
             ),
         );
       }),
@@ -423,8 +434,9 @@ export class LobbyScene extends Phaser.Scene {
           "li",
           {
             class:
-              "rounded-lg border border-dashed border-neutral-800 px-3 py-2.5 text-sm text-neutral-600",
+              "flex items-center gap-3 border-[3px] border-dashed border-parchment-deep bg-parchment-dark/40 px-2 py-1.5 text-sm text-muted",
           },
+          h("div", { class: "size-12 shrink-0 border-[3px] border-dashed border-parchment-deep" }),
           "Waiting for player…",
         ),
       ),

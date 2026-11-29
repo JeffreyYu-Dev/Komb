@@ -21,10 +21,7 @@ import {
   solidWith,
   type IsSolid,
 } from "../shared/physics";
-
-const TILESET_KEY = "arena-tiles";
-// Tile colours, in Tile order (ground, wall, box). Squares for now.
-const TILE_COLORS = [0x2b2b2b, 0x6b6b6b, 0xa0622d];
+import { Anim, Tex, createAnims, playerColor, preloadArt } from "./art";
 
 const POWERUP_STYLE: Record<number, { color: number; label: string }> = {
   [PowerUp.BiggerRadius]: { color: 0xe74c3c, label: "R" },
@@ -53,8 +50,14 @@ export class GameScene extends Phaser.Scene {
     super(SceneKeys.Game);
   }
 
+  preload() {
+    preloadArt(this);
+  }
+
   create() {
+    createAnims(this);
     fadeIn(this);
+    this.cameras.main.setBackgroundColor("#2e2340");
 
     // A scene instance is reused when a new game starts; reset its state.
     this.players.clear();
@@ -109,25 +112,13 @@ export class GameScene extends Phaser.Scene {
   // ---------- map ----------
 
   private createTilemap() {
-    // Bake one square per tile type into a texture to use as the tileset.
-    if (!this.textures.exists(TILESET_KEY)) {
-      const g = this.add.graphics();
-      TILE_COLORS.forEach((color, i) => {
-        g.fillStyle(color);
-        g.fillRect(i * TILE, 0, TILE, TILE);
-        g.lineStyle(2, 0x000000, 0.25);
-        g.strokeRect(i * TILE + 1, 1, TILE - 2, TILE - 2);
-      });
-      g.generateTexture(TILESET_KEY, TILE * TILE_COLORS.length, TILE);
-      g.destroy();
-    }
-
+    // tileset.png holds ground, wall, box in Tile order, TILE px each.
     // Boxes start hidden; syncBoxes() shows the ones the server has.
     const data = MAP.map((row) =>
       row.map((t) => (t === Tile.Box ? Tile.Ground : t)),
     );
     const map = this.make.tilemap({ data, tileWidth: TILE, tileHeight: TILE });
-    const tileset = map.addTilesetImage(TILESET_KEY)!;
+    const tileset = map.addTilesetImage(Tex.tileset)!;
     this.layer = map.createLayer(0, tileset, 0, 0)!;
   }
 
@@ -147,11 +138,20 @@ export class GameScene extends Phaser.Scene {
       for (let col = 0; col < COLS; col++) {
         if (MAP[row][col] !== Tile.Box) continue;
         const want = this.boxes.has(boxKey(col, row)) ? Tile.Box : Tile.Ground;
-        if (this.layer.getTileAt(col, row)?.index !== want) {
-          this.layer.putTileAt(want, col, row);
-        }
+        const had = this.layer.getTileAt(col, row)?.index;
+        if (had === want) continue;
+        this.layer.putTileAt(want, col, row);
+        if (had === Tile.Box) this.breakBox(col, row);
       }
     }
+  }
+
+  /** Play the crate splintering where a box was just destroyed. */
+  private breakBox(col: number, row: number) {
+    const { x, y } = tileCenter(col, row);
+    const fx = this.add.sprite(x, y, Tex.boxBreak, 0).setDepth(1.5);
+    fx.play(Anim.boxBreak);
+    fx.once(Phaser.Animations.Events.ANIMATION_COMPLETE, () => fx.destroy());
   }
 
   private syncPowerups() {
@@ -181,16 +181,21 @@ export class GameScene extends Phaser.Scene {
 
   private syncPlayers() {
     const seen = new Set<string>();
+    const members = net.members();
     for (const row of net.gamePlayers()) {
       const id = row.id.toHexString();
       const isMe = net.isMe(row.id);
       seen.add(id);
       let player = this.players.get(id);
       if (!player) {
+        const color = playerColor(row.id, members);
+        // Origin a little below centre so the body, not the feet, sits on
+        // the collision circle.
         const sprite = this.add
-          .rectangle(row.x, row.y, 30, 18, isMe ? 0x3498db : 0xe67e22)
+          .sprite(row.x, row.y, Tex.player(color), 0)
+          .setOrigin(0.5, 0.55)
           .setDepth(2);
-        player = new Player(id, sprite);
+        player = new Player(id, sprite, color);
         this.players.set(id, player);
         if (isMe) this.me = player;
       }
@@ -275,17 +280,17 @@ export class GameScene extends Phaser.Scene {
     const r = GAME.playerRadius;
 
     // One axis at a time, so you slide along walls instead of sticking.
+    const before = { x: sprite.x, y: sprite.y };
     const nx = sprite.x + dir.x * step;
     if (dir.x && circleFits(nx, sprite.y, r, this.isSolid)) sprite.x = nx;
     const ny = sprite.y + dir.y * step;
     if (dir.y && circleFits(sprite.x, ny, r, this.isSolid)) sprite.y = ny;
 
-    // Face the mouse.
-    const pointer = this.input.activePointer;
-    pointer.updateWorldPoint(this.cameras.main);
-    sprite.setRotation(
-      Phaser.Math.Angle.Between(sprite.x, sprite.y, pointer.worldX, pointer.worldY),
-    );
+    // Face the way the keys point, and walk only if we actually moved.
+    this.me!.face(dx, dy);
+    if (sprite.x !== before.x || sprite.y !== before.y) {
+      this.me!.stepped(this.time.now);
+    }
 
     // Tell the server where we are, a few times a second at most.
     const now = this.time.now;
@@ -297,7 +302,7 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
-  update(_time: number, delta: number) {
+  update(time: number, delta: number) {
     if (this.me) {
       this.moveMe(delta);
       if (Phaser.Input.Keyboard.JustDown(this.keys.SPACE)) {
@@ -307,6 +312,8 @@ export class GameScene extends Phaser.Scene {
         this.kickNearestBomb();
       }
     }
+
+    for (const player of this.players.values()) player.update(time);
 
     const now = net.serverNowMicros();
     for (const bomb of this.bombs.values()) {

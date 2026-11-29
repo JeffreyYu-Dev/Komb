@@ -494,7 +494,10 @@ def main() -> None:
     # Tiles. tileset.png order matches Tile in map.ts: 0 ground, 1 wall, 2 box.
     grounds = [ground_tile(s) for s in range(4)]
     tileset = canvas(16 * 3, 16)
-    for i, t in enumerate((grounds[0], wall_tile(), box_tile())):
+    # The crate has a 1px transparent margin, so it sits on grass here.
+    box_on_ground = grounds[0].copy()
+    box_on_ground.alpha_composite(box_tile())
+    for i, t in enumerate((grounds[0], wall_tile(), box_on_ground)):
         tileset.alpha_composite(t, (i * 16, 0))
     save(tileset, "tiles/tileset.png")
     rec("tileset", "tiles/tileset.png", frameWidth=48, frameHeight=48, order=["ground", "wall", "box"])
