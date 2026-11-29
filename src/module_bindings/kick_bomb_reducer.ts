@@ -13,4 +13,7 @@ import {
 export default {
   bombId: __t.u64(),
   power: __t.f64(),
+  aimAngle: __t.f64(),
+  dirX: __t.f64(),
+  dirY: __t.f64(),
 };

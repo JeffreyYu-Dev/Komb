@@ -62,6 +62,7 @@ export const GAME = {
   maxKickSpeed: 600, // server clamps to this
   /** Extra gap (px) between player and bomb that still counts as a kick. */
   kickReach: 20,
+  kickHalfAngle: (25 * Math.PI) / 180,
 
   powerupDropChance: 0.35,
 } as const;

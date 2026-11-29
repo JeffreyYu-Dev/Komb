@@ -17,7 +17,13 @@ import {
   tileCenter,
   toTile,
 } from "@/shared/map";
-import { blast, bombPosition } from "@/shared/physics";
+import { blast, bombPosition, isInKickCone } from "@/shared/physics";
+
+/** (x, y) scaled to length 1, or null if it is (nearly) zero. */
+function unit(x: number, y: number) {
+  const len = Math.hypot(x, y);
+  return len < 0.001 ? null : { x: x / len, y: y / len };
+}
 
 // Host starts a game for their lobby. The lobby stays; its players are
 // copied into game_player for the length of the game.
@@ -157,11 +163,24 @@ export const placeBomb = spacetimedb.reducer((ctx) => {
   });
 });
 
-// Kick a bomb away from the player (the direction is player -> bomb).
-// Works on bombs that are already rolling too.
+// Kick a bomb.
+//   aimAngle:   the way the player faces (towards their cursor). Only bombs
+//               inside the kick cone around it can be kicked.
+//   dirX/dirY:  the way the bomb goes (the client sends bomb -> cursor).
+//               Any length; it is normalized here. Speed is `power`.
+// Works on rolling bombs too.
 export const kickBomb = spacetimedb.reducer(
-  { bombId: t.u64(), power: t.f64() },
-  (ctx, { bombId, power }) => {
+  {
+    bombId: t.u64(),
+    power: t.f64(),
+    aimAngle: t.f64(),
+    dirX: t.f64(),
+    dirY: t.f64(),
+  },
+  (ctx, { bombId, power, aimAngle, dirX, dirY }) => {
+    if (![power, aimAngle, dirX, dirY].every(Number.isFinite)) {
+      throw new SenderError("Invalid kick");
+    }
     const gp = ctx.db.gamePlayer.id.find(ctx.sender);
     if (!gp) {
       throw new SenderError("You are not in a game");
@@ -182,18 +201,27 @@ export const kickBomb = spacetimedb.reducer(
 
     const dx = pos.x - gp.x;
     const dy = pos.y - gp.y;
-    const dist = Math.hypot(dx, dy);
     const reach = GAME.playerRadius + GAME.bombRadius + GAME.kickReach;
-    if (dist > reach) {
+    if (Math.hypot(dx, dy) > reach) {
       throw new SenderError("Too far from the bomb");
     }
+
+    // The bomb has to be inside the cone the player faces.
+    const face = { x: Math.cos(aimAngle), y: Math.sin(aimAngle) };
+    if (!isInKickCone(dx, dy, face.x, face.y)) {
+      throw new SenderError("Bomb is outside your kick angle");
+    }
+
+    // If the cursor was right on the bomb there is no direction: kick it the
+    // way the player faces.
+    const dir = unit(dirX, dirY) ?? face;
 
     ctx.db.gameBomb.scheduledId.update({
       ...bomb,
       x: pos.x,
       y: pos.y,
-      dirX: dist > 0.001 ? dx / dist : 1,
-      dirY: dist > 0.001 ? dy / dist : 0,
+      dirX: dir.x,
+      dirY: dir.y,
       speed: Math.min(Math.max(power, 0), GAME.maxKickSpeed),
       kickedAt: ctx.timestamp,
     });
