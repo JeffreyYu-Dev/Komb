@@ -5,6 +5,7 @@ import {
   PLAYER_TINTS,
   Tex,
   idleFrame,
+  playFx,
   type Dir,
   type PlayerColor,
 } from "../scenes/art";
@@ -23,7 +24,7 @@ export interface PlayerRow {
 const WALK_GRACE_MS = 150;
 
 // How far the aim arrow sits from the player's centre, in px.
-const AIM_DISTANCE = 34;
+const AIM_DISTANCE = 30;
 
 // A player in the arena. Stats (speed, bomb power, bomb count) come from the
 // server, which raises them when powerups are picked up.
@@ -120,14 +121,11 @@ class Player {
     this.lastStepAt = now;
   }
 
-  /** Pick the walk or idle pose and keep nearer players in front. */
+  /** Pick the walk or idle (breathing) loop and keep nearer players in front. */
   update(now: number) {
-    if (now - this.lastStepAt < WALK_GRACE_MS) {
-      this.sprite.anims.play(Anim.walk(this.color, this.facing), true);
-    } else if (this.sprite.anims.isPlaying || this.sprite.frame.name !== String(idleFrame(this.facing))) {
-      this.sprite.anims.stop();
-      this.sprite.setFrame(idleFrame(this.facing));
-    }
+    const walking = now - this.lastStepAt < WALK_GRACE_MS;
+    const key = walking ? Anim.walk(this.color, this.facing) : Anim.idle(this.color, this.facing);
+    this.sprite.anims.play(key, true);
     this.sprite.setDepth(2 + this.sprite.y / 10_000);
 
     if (this.aimArrow) {
@@ -141,16 +139,22 @@ class Player {
     }
   }
 
-  /** Caught in a blast. There is no death yet: just flash. */
+  /** Caught in a blast. There is no death yet: a burst of stars and a white flash. */
   hit(scene: Phaser.Scene) {
-    console.log("Player hit!");
-    scene.tweens.add({
-      targets: this.sprite,
-      alpha: 0.2,
-      yoyo: true,
-      repeat: 3,
-      duration: 80,
+    playFx(scene, "hit", this.sprite.x, this.sprite.y - 6, { depth: 4 });
+    const flash = (on: boolean) =>
+      on
+        ? this.sprite.setTint(0xffffff).setTintMode(Phaser.TintModes.FILL)
+        : this.sprite.clearTint().setTintMode(Phaser.TintModes.MULTIPLY);
+    flash(true);
+    scene.time.addEvent({
+      delay: 70,
+      repeat: 5,
+      callback: () => {
+        if (this.sprite.active) flash(this.sprite.tintMode !== Phaser.TintModes.FILL);
+      },
     });
+    scene.time.delayedCall(70 * 6 + 10, () => this.sprite.active && flash(false));
   }
 
   destroy() {

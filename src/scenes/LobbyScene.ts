@@ -384,7 +384,7 @@ export class LobbyScene extends Phaser.Scene {
           h("img", {
             src: `${ART_BASE}players/portrait_${color}.png`,
             alt: color,
-            class: `pixelated size-12 shrink-0 ${m.online ? "" : "opacity-40 grayscale"}`,
+            class: `pixelated size-14 shrink-0 ${m.online ? "" : "opacity-40 grayscale"}`,
             title: m.online ? "Online" : "Reconnecting",
           }),
           h(
@@ -436,7 +436,7 @@ export class LobbyScene extends Phaser.Scene {
             class:
               "flex items-center gap-3 border-[3px] border-dashed border-parchment-deep bg-parchment-dark/40 px-2 py-1.5 text-sm text-muted",
           },
-          h("div", { class: "size-12 shrink-0 border-[3px] border-dashed border-parchment-deep" }),
+          h("div", { class: "size-14 shrink-0 border-[3px] border-dashed border-parchment-deep" }),
           "Waiting for player…",
         ),
       ),

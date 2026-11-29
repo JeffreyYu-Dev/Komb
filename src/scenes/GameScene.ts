@@ -21,13 +21,26 @@ import {
   solidWith,
   type IsSolid,
 } from "../shared/physics";
-import { Anim, Tex, createAnims, playerColor, preloadArt } from "./art";
+import {
+  ART_BASE,
+  FEET_BELOW,
+  GroundTile,
+  PLAYER_ORIGIN_Y,
+  Tex,
+  createAnims,
+  playFx,
+  playerColor,
+  preloadArt,
+} from "./art";
+import { h } from "../ui/dom";
 
-const POWERUP_STYLE: Record<number, { color: number; label: string }> = {
-  [PowerUp.BiggerRadius]: { color: 0xe74c3c, label: "R" },
-  [PowerUp.Speed]: { color: 0x2ecc71, label: "S" },
-  [PowerUp.MoreBombs]: { color: 0x9b59b6, label: "B" },
-};
+/** Which pickup / collect effects each power-up kind uses. */
+const POWERUP_FX = {
+  [PowerUp.BiggerRadius]: "radius",
+  [PowerUp.Speed]: "speed",
+  [PowerUp.MoreBombs]: "bombs",
+} as const;
+type PowerupFx = (typeof POWERUP_FX)[keyof typeof POWERUP_FX];
 
 const MOVE_SEND_MS = 50;
 
@@ -38,7 +51,8 @@ export class GameScene extends Phaser.Scene {
   private players = new Map<string, Player>();
   private me: Player | null = null;
   private bombs = new Map<bigint, Bomb>();
-  private powerups = new Map<bigint, Phaser.GameObjects.GameObject[]>();
+  private powerups = new Map<bigint, { sprite: Phaser.GameObjects.Sprite; kind: PowerupFx }>();
+  private hud: Record<"bombs" | "radius" | "speed", HTMLElement> | null = null;
 
   // Boxes the server says are still standing ("col,row").
   private boxes = new Set<string>();
@@ -69,6 +83,7 @@ export class GameScene extends Phaser.Scene {
     this.lastSent = { x: NaN, y: NaN, at: 0 };
 
     this.createTilemap();
+    this.createHud();
 
     // Fit the arena in the window.
     onResize(this, (w, h) => {
@@ -112,14 +127,68 @@ export class GameScene extends Phaser.Scene {
   // ---------- map ----------
 
   private createTilemap() {
-    // tileset.png holds ground, wall, box in Tile order, TILE px each.
-    // Boxes start hidden; syncBoxes() shows the ones the server has.
-    const data = MAP.map((row) =>
-      row.map((t) => (t === Tile.Box ? Tile.Ground : t)),
+    // tileset.png holds ground, wall, box in Tile order, then shaded and
+    // varied ground. Boxes start hidden; syncBoxes() shows the ones the
+    // server has.
+    const data = MAP.map((cells, row) =>
+      cells.map((t, col) => (t === Tile.Wall ? Tile.Wall : this.groundTile(col, row))),
     );
     const map = this.make.tilemap({ data, tileWidth: TILE, tileHeight: TILE });
     const tileset = map.addTilesetImage(Tex.tileset)!;
     this.layer = map.createLayer(0, tileset, 0, 0)!;
+  }
+
+  /**
+   * The ground frame for a cell: one of four grass variants, picked by
+   * position, shaded when a wall or crate stands on the tile above.
+   */
+  private groundTile(col: number, row: number) {
+    const v = (col * 7 + row * 13) % 4;
+    const above = row > 0 && (MAP[row - 1][col] === Tile.Wall || this.boxes.has(boxKey(col, row - 1)));
+    return above ? GroundTile.shaded(v) : GroundTile.plain(v);
+  }
+
+  // ---------- HUD ----------
+
+  /** Your abilities across the top: bombs, blast reach, speed, and kick. */
+  private createHud() {
+    const stat = (kind: string, label: string) => {
+      const value = h("span", { class: "min-w-5 text-xl font-bold" });
+      const el = h(
+        "div",
+        { class: "flex items-center gap-1.5", title: label },
+        h("img", { src: `${ART_BASE}ui/hud_${kind}.png`, alt: label, class: "pixelated size-11" }),
+        value,
+      );
+      return [el, value] as const;
+    };
+    const [bombs, bombsV] = stat("bombs", "Bombs");
+    const [radius, radiusV] = stat("radius", "Blast reach");
+    const [speed, speedV] = stat("speed", "Speed");
+    const [kick, kickV] = stat("kick", "Kick (E)");
+    kickV.textContent = "E";
+    const root = h(
+      "div",
+      {
+        class:
+          "pointer-events-none absolute top-3 left-1/2 flex -translate-x-1/2 items-center gap-5 border-[3px] border-ink bg-[#2e2340]/85 px-4 py-1.5 text-parchment-light [text-shadow:0_2px_0_var(--color-ink)]",
+      },
+      bombs,
+      radius,
+      speed,
+      kick,
+    );
+    document.getElementById("ui")!.append(root);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => root.remove());
+    this.hud = { bombs: bombsV, radius: radiusV, speed: speedV };
+  }
+
+  private updateHud() {
+    if (!this.hud || !this.me) return;
+    this.hud.bombs.textContent = String(this.me.getMaxBomb());
+    this.hud.radius.textContent = String(this.me.getBombPower());
+    const level = Math.round((this.me.getSpeed() - GAME.playerSpeed) / GAME.speedStep) + 1;
+    this.hud.speed.textContent = String(level);
   }
 
   // ---------- server state -> scene ----------
@@ -129,15 +198,17 @@ export class GameScene extends Phaser.Scene {
     this.syncPowerups();
     this.syncPlayers();
     this.syncBombs();
+    this.updateHud();
   }
 
   private syncBoxes() {
     this.boxes = new Set(net.boxes().map((b) => boxKey(b.col, b.row)));
     this.isSolid = solidWith(this.boxes);
+    // Crates, and the shadows they cast on the tile below, follow the server.
     for (let row = 0; row < ROWS; row++) {
       for (let col = 0; col < COLS; col++) {
-        if (MAP[row][col] !== Tile.Box) continue;
-        const want = this.boxes.has(boxKey(col, row)) ? Tile.Box : Tile.Ground;
+        if (MAP[row][col] === Tile.Wall) continue;
+        const want = this.boxes.has(boxKey(col, row)) ? Tile.Box : this.groundTile(col, row);
         const had = this.layer.getTileAt(col, row)?.index;
         if (had === want) continue;
         this.layer.putTileAt(want, col, row);
@@ -149,9 +220,7 @@ export class GameScene extends Phaser.Scene {
   /** Play the crate splintering where a box was just destroyed. */
   private breakBox(col: number, row: number) {
     const { x, y } = tileCenter(col, row);
-    const fx = this.add.sprite(x, y, Tex.boxBreak, 0).setDepth(1.5);
-    fx.play(Anim.boxBreak);
-    fx.once(Phaser.Animations.Events.ANIMATION_COMPLETE, () => fx.destroy());
+    playFx(this, "crate_break", x, y, { depth: 1.5 });
   }
 
   private syncPowerups() {
@@ -160,21 +229,15 @@ export class GameScene extends Phaser.Scene {
       seen.add(p.id);
       if (this.powerups.has(p.id)) continue;
       const { x, y } = tileCenter(p.col, p.row);
-      const style = POWERUP_STYLE[p.kind] ?? { color: 0xffffff, label: "?" };
-      const dot = this.add.circle(x, y, TILE * 0.3, style.color).setDepth(1);
-      const label = this.add
-        .text(x, y, style.label, {
-          fontFamily: "system-ui, sans-serif",
-          fontSize: "18px",
-          color: "#ffffff",
-        })
-        .setOrigin(0.5)
-        .setDepth(1);
-      this.powerups.set(p.id, [dot, label]);
+      const kind = POWERUP_FX[p.kind as keyof typeof POWERUP_FX] ?? "radius";
+      // Wait for the crate to finish splintering before the token appears.
+      const sprite = playFx(this, `pickup_${kind}`, x, y, { depth: 1, delay: 250 });
+      this.powerups.set(p.id, { sprite, kind });
     }
-    for (const [id, objs] of this.powerups) {
+    for (const [id, { sprite, kind }] of this.powerups) {
       if (seen.has(id)) continue;
-      objs.forEach((o) => o.destroy());
+      if (net.game()) playFx(this, `collect_${kind}`, sprite.x, sprite.y, { depth: 4 });
+      sprite.destroy();
       this.powerups.delete(id);
     }
   }
@@ -193,9 +256,13 @@ export class GameScene extends Phaser.Scene {
         // the collision circle.
         const sprite = this.add
           .sprite(row.x, row.y, Tex.player(color), 0)
-          .setOrigin(0.5, 0.55)
-          .setDepth(2);
+          .setOrigin(0.5, PLAYER_ORIGIN_Y)
+          .setDepth(2)
+          .setAlpha(0);
         player = new Player(id, sprite, color);
+        // Beam in: the player appears as the light lands.
+        playFx(this, `spawn_${color}`, row.x, row.y + FEET_BELOW, { depth: 3 });
+        this.tweens.add({ targets: sprite, alpha: 1, delay: 90, duration: 220 });
         this.players.set(id, player);
         if (isMe) {
           this.me = player;

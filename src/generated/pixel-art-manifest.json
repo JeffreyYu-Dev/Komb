@@ -1,0 +1,504 @@
+{
+  "tileSize": 48,
+  "files": {
+    "tileset": {
+      "path": "assets/pixel-art/tiles/tileset.png",
+      "frameWidth": 48,
+      "frameHeight": 48,
+      "order": [
+        "ground",
+        "wall",
+        "box",
+        "ground_shadow",
+        "ground_1",
+        "ground_2",
+        "ground_3",
+        "ground_1_shadow",
+        "ground_2_shadow",
+        "ground_3_shadow"
+      ]
+    },
+    "player_red": {
+      "path": "assets/pixel-art/players/player_red.png",
+      "frameWidth": 48,
+      "frameHeight": 56,
+      "rows": [
+        "down",
+        "left",
+        "right",
+        "up"
+      ],
+      "cols": [
+        "idle0",
+        "idle1",
+        "walk0",
+        "walk1",
+        "walk2",
+        "walk3"
+      ]
+    },
+    "portrait_red": {
+      "path": "assets/pixel-art/players/portrait_red.png"
+    },
+    "player_blue": {
+      "path": "assets/pixel-art/players/player_blue.png",
+      "frameWidth": 48,
+      "frameHeight": 56,
+      "rows": [
+        "down",
+        "left",
+        "right",
+        "up"
+      ],
+      "cols": [
+        "idle0",
+        "idle1",
+        "walk0",
+        "walk1",
+        "walk2",
+        "walk3"
+      ]
+    },
+    "portrait_blue": {
+      "path": "assets/pixel-art/players/portrait_blue.png"
+    },
+    "player_green": {
+      "path": "assets/pixel-art/players/player_green.png",
+      "frameWidth": 48,
+      "frameHeight": 56,
+      "rows": [
+        "down",
+        "left",
+        "right",
+        "up"
+      ],
+      "cols": [
+        "idle0",
+        "idle1",
+        "walk0",
+        "walk1",
+        "walk2",
+        "walk3"
+      ]
+    },
+    "portrait_green": {
+      "path": "assets/pixel-art/players/portrait_green.png"
+    },
+    "player_yellow": {
+      "path": "assets/pixel-art/players/player_yellow.png",
+      "frameWidth": 48,
+      "frameHeight": 56,
+      "rows": [
+        "down",
+        "left",
+        "right",
+        "up"
+      ],
+      "cols": [
+        "idle0",
+        "idle1",
+        "walk0",
+        "walk1",
+        "walk2",
+        "walk3"
+      ]
+    },
+    "portrait_yellow": {
+      "path": "assets/pixel-art/players/portrait_yellow.png"
+    },
+    "aim": {
+      "path": "assets/pixel-art/players/aim.png"
+    },
+    "button_primary_normal": {
+      "path": "assets/pixel-art/ui/button_primary_normal.png",
+      "nineSlice": {
+        "left": 12,
+        "right": 12,
+        "top": 12,
+        "bottom": 15
+      }
+    },
+    "button_primary_hover": {
+      "path": "assets/pixel-art/ui/button_primary_hover.png",
+      "nineSlice": {
+        "left": 12,
+        "right": 12,
+        "top": 12,
+        "bottom": 15
+      }
+    },
+    "button_primary_pressed": {
+      "path": "assets/pixel-art/ui/button_primary_pressed.png",
+      "nineSlice": {
+        "left": 12,
+        "right": 12,
+        "top": 12,
+        "bottom": 15
+      }
+    },
+    "button_secondary_normal": {
+      "path": "assets/pixel-art/ui/button_secondary_normal.png",
+      "nineSlice": {
+        "left": 12,
+        "right": 12,
+        "top": 12,
+        "bottom": 15
+      }
+    },
+    "button_secondary_hover": {
+      "path": "assets/pixel-art/ui/button_secondary_hover.png",
+      "nineSlice": {
+        "left": 12,
+        "right": 12,
+        "top": 12,
+        "bottom": 15
+      }
+    },
+    "button_secondary_pressed": {
+      "path": "assets/pixel-art/ui/button_secondary_pressed.png",
+      "nineSlice": {
+        "left": 12,
+        "right": 12,
+        "top": 12,
+        "bottom": 15
+      }
+    },
+    "button_danger_normal": {
+      "path": "assets/pixel-art/ui/button_danger_normal.png",
+      "nineSlice": {
+        "left": 12,
+        "right": 12,
+        "top": 12,
+        "bottom": 15
+      }
+    },
+    "button_danger_hover": {
+      "path": "assets/pixel-art/ui/button_danger_hover.png",
+      "nineSlice": {
+        "left": 12,
+        "right": 12,
+        "top": 12,
+        "bottom": 15
+      }
+    },
+    "button_danger_pressed": {
+      "path": "assets/pixel-art/ui/button_danger_pressed.png",
+      "nineSlice": {
+        "left": 12,
+        "right": 12,
+        "top": 12,
+        "bottom": 15
+      }
+    },
+    "button_neutral_normal": {
+      "path": "assets/pixel-art/ui/button_neutral_normal.png",
+      "nineSlice": {
+        "left": 12,
+        "right": 12,
+        "top": 12,
+        "bottom": 15
+      }
+    },
+    "button_neutral_hover": {
+      "path": "assets/pixel-art/ui/button_neutral_hover.png",
+      "nineSlice": {
+        "left": 12,
+        "right": 12,
+        "top": 12,
+        "bottom": 15
+      }
+    },
+    "button_neutral_pressed": {
+      "path": "assets/pixel-art/ui/button_neutral_pressed.png",
+      "nineSlice": {
+        "left": 12,
+        "right": 12,
+        "top": 12,
+        "bottom": 15
+      }
+    },
+    "button_neutral_disabled": {
+      "path": "assets/pixel-art/ui/button_neutral_disabled.png",
+      "nineSlice": {
+        "left": 12,
+        "right": 12,
+        "top": 12,
+        "bottom": 15
+      }
+    },
+    "button_square_normal": {
+      "path": "assets/pixel-art/ui/button_square_normal.png"
+    },
+    "button_square_hover": {
+      "path": "assets/pixel-art/ui/button_square_hover.png"
+    },
+    "button_square_pressed": {
+      "path": "assets/pixel-art/ui/button_square_pressed.png"
+    },
+    "icon_play": {
+      "path": "assets/pixel-art/ui/icon_play.png"
+    },
+    "icon_check": {
+      "path": "assets/pixel-art/ui/icon_check.png"
+    },
+    "icon_close": {
+      "path": "assets/pixel-art/ui/icon_close.png"
+    },
+    "icon_back": {
+      "path": "assets/pixel-art/ui/icon_back.png"
+    },
+    "icon_crown": {
+      "path": "assets/pixel-art/ui/icon_crown.png"
+    },
+    "icon_lock": {
+      "path": "assets/pixel-art/ui/icon_lock.png"
+    },
+    "icon_gear": {
+      "path": "assets/pixel-art/ui/icon_gear.png"
+    },
+    "icon_user": {
+      "path": "assets/pixel-art/ui/icon_user.png"
+    },
+    "panel": {
+      "path": "assets/pixel-art/ui/panel.png",
+      "nineSlice": {
+        "left": 18,
+        "right": 18,
+        "top": 18,
+        "bottom": 24
+      }
+    },
+    "lobby_background": {
+      "path": "assets/pixel-art/lobby/background.png",
+      "note": "960x540"
+    },
+    "bg_pattern": {
+      "path": "assets/pixel-art/ui/bg_pattern.png",
+      "note": "seamless, repeat it"
+    },
+    "hud_radius": {
+      "path": "assets/pixel-art/ui/hud_radius.png"
+    },
+    "hud_speed": {
+      "path": "assets/pixel-art/ui/hud_speed.png"
+    },
+    "hud_bombs": {
+      "path": "assets/pixel-art/ui/hud_bombs.png"
+    },
+    "hud_kick": {
+      "path": "assets/pixel-art/ui/hud_kick.png"
+    }
+  },
+  "fx": {
+    "bomb": {
+      "path": "assets/pixel-art/fx/bomb.png",
+      "frameWidth": 96,
+      "frameHeight": 104,
+      "frames": 24,
+      "fps": 20,
+      "loop": true,
+      "originX": 0.5,
+      "originY": 0.6153846153846154
+    },
+    "bomb_hot": {
+      "path": "assets/pixel-art/fx/bomb_hot.png",
+      "frameWidth": 96,
+      "frameHeight": 104,
+      "frames": 24,
+      "fps": 20,
+      "loop": true,
+      "originX": 0.5,
+      "originY": 0.6153846153846154
+    },
+    "blast_center": {
+      "path": "assets/pixel-art/fx/blast_center.png",
+      "frameWidth": 112,
+      "frameHeight": 168,
+      "frames": 49,
+      "fps": 20,
+      "loop": false,
+      "originX": 0.5,
+      "originY": 0.6666666666666666
+    },
+    "blast_arm_h": {
+      "path": "assets/pixel-art/fx/blast_arm_h.png",
+      "frameWidth": 112,
+      "frameHeight": 168,
+      "frames": 49,
+      "fps": 20,
+      "loop": false,
+      "originX": 0.5,
+      "originY": 0.6666666666666666
+    },
+    "blast_arm_v": {
+      "path": "assets/pixel-art/fx/blast_arm_v.png",
+      "frameWidth": 112,
+      "frameHeight": 168,
+      "frames": 49,
+      "fps": 20,
+      "loop": false,
+      "originX": 0.5,
+      "originY": 0.6666666666666666
+    },
+    "blast_end_r": {
+      "path": "assets/pixel-art/fx/blast_end_r.png",
+      "frameWidth": 112,
+      "frameHeight": 168,
+      "frames": 49,
+      "fps": 20,
+      "loop": false,
+      "originX": 0.5,
+      "originY": 0.6666666666666666
+    },
+    "blast_end_u": {
+      "path": "assets/pixel-art/fx/blast_end_u.png",
+      "frameWidth": 112,
+      "frameHeight": 168,
+      "frames": 49,
+      "fps": 20,
+      "loop": false,
+      "originX": 0.5,
+      "originY": 0.6666666666666666
+    },
+    "blast_end_d": {
+      "path": "assets/pixel-art/fx/blast_end_d.png",
+      "frameWidth": 112,
+      "frameHeight": 168,
+      "frames": 49,
+      "fps": 20,
+      "loop": false,
+      "originX": 0.5,
+      "originY": 0.6666666666666666
+    },
+    "crate_break": {
+      "path": "assets/pixel-art/fx/crate_break.png",
+      "frameWidth": 192,
+      "frameHeight": 192,
+      "frames": 29,
+      "fps": 20,
+      "loop": false,
+      "originX": 0.5,
+      "originY": 0.5208333333333334
+    },
+    "pickup_radius": {
+      "path": "assets/pixel-art/fx/pickup_radius.png",
+      "frameWidth": 80,
+      "frameHeight": 80,
+      "frames": 32,
+      "fps": 20,
+      "loop": true,
+      "originX": 0.5,
+      "originY": 0.55
+    },
+    "pickup_speed": {
+      "path": "assets/pixel-art/fx/pickup_speed.png",
+      "frameWidth": 80,
+      "frameHeight": 80,
+      "frames": 32,
+      "fps": 20,
+      "loop": true,
+      "originX": 0.5,
+      "originY": 0.55
+    },
+    "pickup_bombs": {
+      "path": "assets/pixel-art/fx/pickup_bombs.png",
+      "frameWidth": 80,
+      "frameHeight": 80,
+      "frames": 32,
+      "fps": 20,
+      "loop": true,
+      "originX": 0.5,
+      "originY": 0.55
+    },
+    "pickup_kick": {
+      "path": "assets/pixel-art/fx/pickup_kick.png",
+      "frameWidth": 80,
+      "frameHeight": 80,
+      "frames": 32,
+      "fps": 20,
+      "loop": true,
+      "originX": 0.5,
+      "originY": 0.55
+    },
+    "collect_radius": {
+      "path": "assets/pixel-art/fx/collect_radius.png",
+      "frameWidth": 112,
+      "frameHeight": 112,
+      "frames": 15,
+      "fps": 20,
+      "loop": false,
+      "originX": 0.5,
+      "originY": 0.5
+    },
+    "collect_speed": {
+      "path": "assets/pixel-art/fx/collect_speed.png",
+      "frameWidth": 112,
+      "frameHeight": 112,
+      "frames": 15,
+      "fps": 20,
+      "loop": false,
+      "originX": 0.5,
+      "originY": 0.5
+    },
+    "collect_bombs": {
+      "path": "assets/pixel-art/fx/collect_bombs.png",
+      "frameWidth": 112,
+      "frameHeight": 112,
+      "frames": 15,
+      "fps": 20,
+      "loop": false,
+      "originX": 0.5,
+      "originY": 0.5
+    },
+    "hit": {
+      "path": "assets/pixel-art/fx/hit.png",
+      "frameWidth": 272,
+      "frameHeight": 168,
+      "frames": 17,
+      "fps": 20,
+      "loop": false,
+      "originX": 0.5,
+      "originY": 0.5
+    },
+    "spawn_red": {
+      "path": "assets/pixel-art/fx/spawn_red.png",
+      "frameWidth": 112,
+      "frameHeight": 160,
+      "frames": 23,
+      "fps": 20,
+      "loop": false,
+      "originX": 0.5,
+      "originY": 0.8
+    },
+    "spawn_blue": {
+      "path": "assets/pixel-art/fx/spawn_blue.png",
+      "frameWidth": 112,
+      "frameHeight": 160,
+      "frames": 23,
+      "fps": 20,
+      "loop": false,
+      "originX": 0.5,
+      "originY": 0.8
+    },
+    "spawn_green": {
+      "path": "assets/pixel-art/fx/spawn_green.png",
+      "frameWidth": 112,
+      "frameHeight": 160,
+      "frames": 23,
+      "fps": 20,
+      "loop": false,
+      "originX": 0.5,
+      "originY": 0.8
+    },
+    "spawn_yellow": {
+      "path": "assets/pixel-art/fx/spawn_yellow.png",
+      "frameWidth": 112,
+      "frameHeight": 160,
+      "frames": 23,
+      "fps": 20,
+      "loop": false,
+      "originX": 0.5,
+      "originY": 0.8
+    }
+  }
+}

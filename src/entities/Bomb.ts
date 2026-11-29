@@ -1,5 +1,6 @@
 import Phaser from "phaser";
-import { GAME, TILE, toTile } from "../shared/map";
+import { TILE, toTile } from "../shared/map";
+import { Anim, Tex, playFx, type FxName } from "../scenes/art";
 import {
   blast,
   bombPosition,
@@ -24,20 +25,22 @@ export interface BombRow {
 const micros = (ts: { microsSinceUnixEpoch: bigint }) =>
   Number(ts.microsSinceUnixEpoch);
 
+// The last stretch of the fuse plays the red, faster "about to blow" loop.
+const HOT_MICROS = 1_000_000;
+
 // Client side of a bomb. The server row is the truth (where it was placed or
 // last kicked, which way and how fast it rolls, when it explodes); this
 // replays its path with the same shared physics the server uses and draws
 // the blast when the fuse runs out.
 class Bomb {
   private row: BombRow;
-  private sprite: Phaser.GameObjects.Arc;
+  private sprite: Phaser.GameObjects.Sprite;
   private exploded = false;
 
   constructor(scene: Phaser.Scene, row: BombRow) {
     this.row = row;
-    this.sprite = scene.add
-      .circle(row.x, row.y, GAME.bombRadius, 0xffffff)
-      .setDepth(2);
+    // Bombs sit under players (depth 2+), over pickups.
+    this.sprite = playFx(scene, "bomb", row.x, row.y, { depth: 1.8 });
   }
 
   getId() {
@@ -73,8 +76,9 @@ class Bomb {
   }
 
   /**
-   * Move the sprite to where the bomb is now and blink as the fuse burns.
-   * Returns true once the fuse has run out (time to call explode()).
+   * Move the sprite to where the bomb is now; near the end of the fuse it
+   * swaps to the hot loop. Returns true once the fuse has run out (time to
+   * call explode()).
    */
   update(nowMicros: number, isSolid: IsSolid) {
     if (this.exploded) return false;
@@ -82,10 +86,9 @@ class Bomb {
     this.sprite.setPosition(x, y);
 
     const left = micros(this.row.explodeAt) - nowMicros;
-    const blinkMs = left < 1_000_000 ? 100 : 250;
-    this.sprite.setFillStyle(
-      Math.floor(left / 1000 / blinkMs) % 2 ? 0xffffff : 0xffaaaa,
-    );
+    if (left < HOT_MICROS && this.sprite.texture.key !== Tex.fx("bomb_hot")) {
+      this.sprite.play(Anim.fx("bomb_hot"));
+    }
     return left <= 0;
   }
 
@@ -101,23 +104,24 @@ class Bomb {
     const { x, y } = this.position(micros(this.row.explodeAt), isSolid);
     const result = blast(toTile(x), toTile(y), this.row.power, hasBox);
 
+    // One flame piece per cell: the centre, arms, and a rounded cap at each
+    // end. The horizontal end is drawn facing right and mirrored for the left.
+    const c0 = toTile(x), r0 = toTile(y);
+    const hit = new Set(result.cells.map(([c, r]) => `${c},${r}`));
     for (const [col, row] of result.cells) {
-      const fire = scene.add
-        .rectangle(
-          col * TILE + TILE / 2,
-          row * TILE + TILE / 2,
-          TILE - 4,
-          TILE - 4,
-          0xff5522,
-        )
-        .setDepth(3);
-      scene.tweens.add({
-        targets: fire,
-        alpha: 0,
-        duration: 500,
-        onComplete: () => fire.destroy(),
-      });
+      const dc = Math.sign(col - c0), dr = Math.sign(row - r0);
+      const last = !hit.has(`${col + dc},${row + dr}`);
+      let part: FxName = "blast_center";
+      let flipX = false;
+      if (dc !== 0) {
+        part = last ? "blast_end_r" : "blast_arm_h";
+        flipX = last && dc < 0;
+      } else if (dr !== 0) {
+        part = last ? (dr < 0 ? "blast_end_u" : "blast_end_d") : "blast_arm_v";
+      }
+      playFx(scene, part, col * TILE + TILE / 2, row * TILE + TILE / 2, { depth: 3, flipX });
     }
+    scene.cameras.main.shake(140, 0.006);
     this.sprite.setVisible(false);
     return result;
   }
