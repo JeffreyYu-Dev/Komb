@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>PopTag</title>
+    <link href="./styles.css" rel="stylesheet" />
+  </head>
+  <body class="overflow-hidden bg-[#242424] font-sans antialiased">
+    <!-- Phaser canvas -->
+    <div id="game" class="fixed inset-0"></div>
+    <!-- HTML UI drawn over the canvas (lobby screens). Children opt back in
+         to pointer events so the canvas stays clickable elsewhere. -->
+    <div id="ui" class="pointer-events-none fixed inset-0 z-10"></div>
+    <script type="module" src="./poptag.ts"></script>
+  </body>
+</html>

@@ -1,97 +1,52 @@
-import { schema, table, t, SenderError } from 'spacetimedb/server';
+import { ScheduleAt } from "spacetimedb";
+import spacetimedb from "@/db/tables";
+import { isOnline } from "@/reducers/lobby/helpers";
+import { config } from "./config";
 
-// Keep in sync with WORLD_W / WORLD_H in src/game.ts
-const WORLD_W = 2000;
-const WORLD_H = 2000;
+// Reducers and views must be exported from the entry file to be registered.
+export * from "@/reducers/lobby";
+export * from "@/reducers/game";
+export * from "@/views/lobby";
+export * from "@/views/game";
 
-
-const spacetimedb = schema(
-  {
-  person: table(
-    { public: true },
-    {
-      name: t.string(),
-    }
-  ),
-  // One row per connected player. The client draws one rectangle per row.
-  player: table(
-    { name: 'player', public: true },
-    {
-      identity: t.identity().primaryKey(),
-      name: t.string(),
-      x: t.f32(),
-      y: t.f32(),
-    }
-  )
-
-  }
-);
-
-
+// required
 export default spacetimedb;
 
-export const init = spacetimedb.init(_ctx => {
+export const init = spacetimedb.init((_ctx) => {
   // Called when the module is initially published
 });
 
-export const onConnect = spacetimedb.clientConnected(_ctx => {
-  // Called every time a new client connects
-});
-
-export const onDisconnect = spacetimedb.clientDisconnected(_ctx => {
-  // Called every time a client disconnects
-});
-
-// Called when a user submits their name: spawns them in the center of the map.
-export const join = spacetimedb.reducer(
-  { name: t.string() },
-  (ctx, { name }) => {
-    name = name.trim();
-    if (!name) throw new SenderError('Name must not be empty');
-
-    const existing = ctx.db.player.identity.find(ctx.sender);
-    if (existing) {
-      // Already in the game: just rename, keep their position
-      ctx.db.player.identity.update({ ...existing, name });
-    } else {
-      ctx.db.player.insert({
-        identity: ctx.sender,
-        name,
-        x: WORLD_W / 2,
-        y: WORLD_H / 2,
-      });
-    }
+export const onConnect = spacetimedb.clientConnected((ctx) => {
+  for (const timer of [...ctx.db.disconnectTimer.identity.filter(ctx.sender)]) {
+    ctx.db.disconnectTimer.scheduledId.delete(timer.scheduledId);
   }
-);
 
+  if (!ctx.connectionId) return;
+  ctx.db.activeConnection.insert({
+    connectionId: ctx.connectionId,
+    identity: ctx.sender,
+  });
+});
 
-// Called by the client while it moves (throttled to ~20 times a second).
-export const move_player = spacetimedb.reducer(
-  { x: t.f32(), y: t.f32() },
-  (ctx, { x, y }) => {
-    const p = ctx.db.player.identity.find(ctx.sender);
-    if (!p) throw new SenderError('Join the game before moving');
+export const onDisconnect = spacetimedb.clientDisconnected((ctx) => {
+  if (ctx.connectionId) {
+    ctx.db.activeConnection.connectionId.delete(ctx.connectionId);
+  }
 
-    ctx.db.player.identity.update({
-      ...p,
-      x: Math.min(Math.max(x, 0), WORLD_W),
-      y: Math.min(Math.max(y, 0), WORLD_H),
+  // Still connected from another tab/device: nothing to do.
+  if (isOnline(ctx, ctx.sender)) return;
+
+  // Give them a grace period to reconnect (page refresh, network blip)
+  // before removing them from their lobby. See expireDisconnect.
+  const alreadyPending =
+    [...ctx.db.disconnectTimer.identity.filter(ctx.sender)].length > 0;
+  if (ctx.db.lobbyPlayer.id.find(ctx.sender) && !alreadyPending) {
+    ctx.db.disconnectTimer.insert({
+      scheduledId: 0n,
+      scheduledAt: ScheduleAt.time(
+        ctx.timestamp.microsSinceUnixEpoch + config.disconnect_grace,
+      ),
+      identity: ctx.sender,
     });
   }
-);
-
-// --- original template reducers (no longer used by the client) ---
-export const add = spacetimedb.reducer(
-  { name: t.string() },
-  (ctx, { name }) => {
-    ctx.db.person.insert({ name });
-  }
-);
-
-
-export const sayHello = spacetimedb.reducer(ctx => {
-  for (const person of ctx.db.person.iter()) {
-    console.info(`Hello, ${person.name}!`);
-  }
-  console.info('Hello, World!');
 });
