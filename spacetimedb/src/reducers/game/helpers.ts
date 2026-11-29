@@ -2,6 +2,7 @@ import { type InferSchema, type ReducerCtx } from "spacetimedb/server";
 import type { Identity } from "spacetimedb";
 import spacetimedb from "@/db/tables";
 import { config } from "@/config";
+import { clearPlayerItemState, clearMapItems } from "@/reducers/items/helpers";
 
 // Not exported from the module entry: these are plain helpers, not reducers.
 
@@ -20,8 +21,10 @@ export function endGame(ctx: Ctx, gameId: bigint) {
   if (!game) return;
 
   for (const gp of [...ctx.db.gamePlayer.gameId.filter(gameId)]) {
+    clearPlayerItemState(ctx, gp.id);
     ctx.db.gamePlayer.id.delete(gp.id);
   }
+  clearMapItems(ctx, gameId);
   ctx.db.game.id.delete(gameId);
 
   for (const lp of [...ctx.db.lobbyPlayer.lobbyId.filter(game.lobbyId)]) {
@@ -35,6 +38,7 @@ export function removeFromGame(ctx: Ctx, id: Identity) {
   const gp = ctx.db.gamePlayer.id.find(id);
   if (!gp) return;
 
+  clearPlayerItemState(ctx, id);
   ctx.db.gamePlayer.id.delete(id);
 
   const left = [...ctx.db.gamePlayer.gameId.filter(gp.gameId)].length;

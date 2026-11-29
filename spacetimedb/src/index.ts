@@ -6,8 +6,10 @@ import { config } from "./config";
 // Reducers and views must be exported from the entry file to be registered.
 export * from "@/reducers/lobby";
 export * from "@/reducers/game";
+export * from "@/reducers/items";
 export * from "@/views/lobby";
 export * from "@/views/game";
+export * from "@/views/items";
 
 // required
 export default spacetimedb;

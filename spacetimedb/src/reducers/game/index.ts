@@ -2,6 +2,7 @@ import { t, SenderError } from "spacetimedb/server";
 import spacetimedb from "@/db/tables";
 import { WORLD_H, WORLD_W, endGame } from "./helpers";
 import { config } from "@/config";
+import { createStats, spawnMapItems } from "@/reducers/items/helpers";
 
 // Host starts a game for their lobby. The lobby stays; its players are
 // copied into game_player for the length of the game.
@@ -44,7 +45,10 @@ export const startGame = spacetimedb.reducer((ctx) => {
       x: margin + ctx.random() * (WORLD_W - 2 * margin),
       y: margin + ctx.random() * (WORLD_H - 2 * margin),
     });
+    createStats(ctx, p.id);
   }
+
+  spawnMapItems(ctx, game.id, WORLD_W, WORLD_H);
 });
 
 // Host ends the game early; everyone goes back to the lobby.

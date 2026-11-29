@@ -57,6 +57,60 @@ const gamePlayer = table(
   },
 );
 
+// ---------- Items ----------
+
+// An item lying on the map, waiting to be picked up.
+const mapItem = table(
+  { name: "map_item" },
+  {
+    id: t.u64().primaryKey().autoInc(),
+    gameId: t.u64().index("btree"),
+    // key of ITEM_TYPES in src/config.ts
+    itemType: t.string(),
+    quantity: t.u32(),
+    x: t.f32(),
+    y: t.f32(),
+  },
+);
+
+// One filled inventory slot. A player has at most
+// itemConfig.inventory_slots rows; empty slots have no row.
+const playerItem = table(
+  {
+    name: "player_item",
+    indexes: [
+      {
+        accessor: "by_player_slot",
+        algorithm: "btree",
+        columns: ["playerId", "slot"],
+      },
+    ],
+  },
+  {
+    id: t.u64().primaryKey().autoInc(),
+    // player from game_player table
+    playerId: t.identity(),
+    // 0 .. inventory_slots - 1
+    slot: t.u8(),
+    itemType: t.string(),
+    quantity: t.u32(),
+  },
+);
+
+// A player's current abilities for the game they're in. Kept apart from
+// game_player so position updates don't touch it. Limits are in STATS
+// in src/config.ts.
+const playerStats = table(
+  { name: "player_stats" },
+  {
+    // player from game_player table
+    id: t.identity().primaryKey(),
+    balloonCount: t.u8(),
+    blastRange: t.u8(),
+    speed: t.u8(),
+  },
+);
+
 // ---------- Connections ----------
 
 // One row per open client connection. An identity can have several
@@ -86,6 +140,9 @@ const spacetimedb = schema({
   lobbyPlayer,
   game,
   gamePlayer,
+  mapItem,
+  playerItem,
+  playerStats,
   activeConnection,
   disconnectTimer,
 });
