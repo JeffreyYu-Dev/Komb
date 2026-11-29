@@ -1,0 +1,311 @@
+{
+  "scale": 3,
+  "tileSize": 48,
+  "files": {
+    "tileset": {
+      "path": "assets/pixel-art/tiles/tileset.png",
+      "frameWidth": 48,
+      "frameHeight": 48,
+      "order": [
+        "ground",
+        "wall",
+        "box"
+      ]
+    },
+    "ground": {
+      "path": "assets/pixel-art/tiles/ground_0.png",
+      "variants": [
+        "tiles/ground_0.png",
+        "tiles/ground_1.png",
+        "tiles/ground_2.png",
+        "tiles/ground_3.png"
+      ]
+    },
+    "wall": {
+      "path": "assets/pixel-art/tiles/wall.png"
+    },
+    "box": {
+      "path": "assets/pixel-art/tiles/box.png"
+    },
+    "boxBreak": {
+      "path": "assets/pixel-art/tiles/box_break.png",
+      "frameWidth": 48,
+      "frameHeight": 48,
+      "frames": 4
+    },
+    "player_red": {
+      "path": "assets/pixel-art/players/player_red.png",
+      "frameWidth": 48,
+      "frameHeight": 48,
+      "rows": [
+        "down",
+        "left",
+        "right",
+        "up"
+      ],
+      "cols": [
+        "idle",
+        "walkA",
+        "idle",
+        "walkB"
+      ]
+    },
+    "portrait_red": {
+      "path": "assets/pixel-art/players/portrait_red.png"
+    },
+    "player_blue": {
+      "path": "assets/pixel-art/players/player_blue.png",
+      "frameWidth": 48,
+      "frameHeight": 48,
+      "rows": [
+        "down",
+        "left",
+        "right",
+        "up"
+      ],
+      "cols": [
+        "idle",
+        "walkA",
+        "idle",
+        "walkB"
+      ]
+    },
+    "portrait_blue": {
+      "path": "assets/pixel-art/players/portrait_blue.png"
+    },
+    "player_green": {
+      "path": "assets/pixel-art/players/player_green.png",
+      "frameWidth": 48,
+      "frameHeight": 48,
+      "rows": [
+        "down",
+        "left",
+        "right",
+        "up"
+      ],
+      "cols": [
+        "idle",
+        "walkA",
+        "idle",
+        "walkB"
+      ]
+    },
+    "portrait_green": {
+      "path": "assets/pixel-art/players/portrait_green.png"
+    },
+    "player_yellow": {
+      "path": "assets/pixel-art/players/player_yellow.png",
+      "frameWidth": 48,
+      "frameHeight": 48,
+      "rows": [
+        "down",
+        "left",
+        "right",
+        "up"
+      ],
+      "cols": [
+        "idle",
+        "walkA",
+        "idle",
+        "walkB"
+      ]
+    },
+    "portrait_yellow": {
+      "path": "assets/pixel-art/players/portrait_yellow.png"
+    },
+    "button_primary_normal": {
+      "path": "assets/pixel-art/ui/button_primary_normal.png",
+      "nineSlice": {
+        "left": 12,
+        "right": 12,
+        "top": 12,
+        "bottom": 15
+      }
+    },
+    "button_primary_hover": {
+      "path": "assets/pixel-art/ui/button_primary_hover.png",
+      "nineSlice": {
+        "left": 12,
+        "right": 12,
+        "top": 12,
+        "bottom": 15
+      }
+    },
+    "button_primary_pressed": {
+      "path": "assets/pixel-art/ui/button_primary_pressed.png",
+      "nineSlice": {
+        "left": 12,
+        "right": 12,
+        "top": 12,
+        "bottom": 15
+      }
+    },
+    "button_secondary_normal": {
+      "path": "assets/pixel-art/ui/button_secondary_normal.png",
+      "nineSlice": {
+        "left": 12,
+        "right": 12,
+        "top": 12,
+        "bottom": 15
+      }
+    },
+    "button_secondary_hover": {
+      "path": "assets/pixel-art/ui/button_secondary_hover.png",
+      "nineSlice": {
+        "left": 12,
+        "right": 12,
+        "top": 12,
+        "bottom": 15
+      }
+    },
+    "button_secondary_pressed": {
+      "path": "assets/pixel-art/ui/button_secondary_pressed.png",
+      "nineSlice": {
+        "left": 12,
+        "right": 12,
+        "top": 12,
+        "bottom": 15
+      }
+    },
+    "button_danger_normal": {
+      "path": "assets/pixel-art/ui/button_danger_normal.png",
+      "nineSlice": {
+        "left": 12,
+        "right": 12,
+        "top": 12,
+        "bottom": 15
+      }
+    },
+    "button_danger_hover": {
+      "path": "assets/pixel-art/ui/button_danger_hover.png",
+      "nineSlice": {
+        "left": 12,
+        "right": 12,
+        "top": 12,
+        "bottom": 15
+      }
+    },
+    "button_danger_pressed": {
+      "path": "assets/pixel-art/ui/button_danger_pressed.png",
+      "nineSlice": {
+        "left": 12,
+        "right": 12,
+        "top": 12,
+        "bottom": 15
+      }
+    },
+    "button_neutral_normal": {
+      "path": "assets/pixel-art/ui/button_neutral_normal.png",
+      "nineSlice": {
+        "left": 12,
+        "right": 12,
+        "top": 12,
+        "bottom": 15
+      }
+    },
+    "button_neutral_hover": {
+      "path": "assets/pixel-art/ui/button_neutral_hover.png",
+      "nineSlice": {
+        "left": 12,
+        "right": 12,
+        "top": 12,
+        "bottom": 15
+      }
+    },
+    "button_neutral_pressed": {
+      "path": "assets/pixel-art/ui/button_neutral_pressed.png",
+      "nineSlice": {
+        "left": 12,
+        "right": 12,
+        "top": 12,
+        "bottom": 15
+      }
+    },
+    "button_neutral_disabled": {
+      "path": "assets/pixel-art/ui/button_neutral_disabled.png",
+      "nineSlice": {
+        "left": 12,
+        "right": 12,
+        "top": 12,
+        "bottom": 15
+      }
+    },
+    "button_square_normal": {
+      "path": "assets/pixel-art/ui/button_square_normal.png"
+    },
+    "button_square_hover": {
+      "path": "assets/pixel-art/ui/button_square_hover.png"
+    },
+    "button_square_pressed": {
+      "path": "assets/pixel-art/ui/button_square_pressed.png"
+    },
+    "icon_play": {
+      "path": "assets/pixel-art/ui/icon_play.png"
+    },
+    "icon_check": {
+      "path": "assets/pixel-art/ui/icon_check.png"
+    },
+    "icon_close": {
+      "path": "assets/pixel-art/ui/icon_close.png"
+    },
+    "icon_back": {
+      "path": "assets/pixel-art/ui/icon_back.png"
+    },
+    "icon_crown": {
+      "path": "assets/pixel-art/ui/icon_crown.png"
+    },
+    "icon_lock": {
+      "path": "assets/pixel-art/ui/icon_lock.png"
+    },
+    "icon_gear": {
+      "path": "assets/pixel-art/ui/icon_gear.png"
+    },
+    "icon_user": {
+      "path": "assets/pixel-art/ui/icon_user.png"
+    },
+    "panel": {
+      "path": "assets/pixel-art/ui/panel.png",
+      "nineSlice": {
+        "left": 18,
+        "right": 18,
+        "top": 18,
+        "bottom": 24
+      }
+    },
+    "slot_empty": {
+      "path": "assets/pixel-art/lobby/slot_empty.png"
+    },
+    "slot_red": {
+      "path": "assets/pixel-art/lobby/slot_red.png"
+    },
+    "slot_red_ready": {
+      "path": "assets/pixel-art/lobby/slot_red_ready.png"
+    },
+    "slot_blue": {
+      "path": "assets/pixel-art/lobby/slot_blue.png"
+    },
+    "slot_blue_ready": {
+      "path": "assets/pixel-art/lobby/slot_blue_ready.png"
+    },
+    "slot_green": {
+      "path": "assets/pixel-art/lobby/slot_green.png"
+    },
+    "slot_green_ready": {
+      "path": "assets/pixel-art/lobby/slot_green_ready.png"
+    },
+    "slot_yellow": {
+      "path": "assets/pixel-art/lobby/slot_yellow.png"
+    },
+    "slot_yellow_ready": {
+      "path": "assets/pixel-art/lobby/slot_yellow_ready.png"
+    },
+    "lobby_background": {
+      "path": "assets/pixel-art/lobby/background.png",
+      "note": "960x540"
+    },
+    "bg_pattern": {
+      "path": "assets/pixel-art/ui/bg_pattern.png",
+      "note": "seamless, repeat it"
+    }
+  }
+}
