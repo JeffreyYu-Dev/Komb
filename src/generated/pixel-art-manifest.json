@@ -275,6 +275,12 @@
     "icon_user": {
       "path": "assets/pixel-art/ui/icon_user.png"
     },
+    "icon_home": {
+      "path": "assets/pixel-art/ui/icon_home.png"
+    },
+    "icon_exit": {
+      "path": "assets/pixel-art/ui/icon_exit.png"
+    },
     "panel": {
       "path": "assets/pixel-art/ui/panel.png",
       "nineSlice": {

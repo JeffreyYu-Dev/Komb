@@ -38,8 +38,5 @@ export class MenuScene extends Phaser.Scene {
       play.setPosition(width / 2, height / 4 + 130);
     });
 
-    this.input.keyboard!.once("keydown-ENTER", () =>
-      switchScene(this, SceneKeys.Lobby),
-    );
   }
 }

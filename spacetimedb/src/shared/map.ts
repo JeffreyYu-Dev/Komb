@@ -8,8 +8,8 @@
 
 /** Size of one tile in pixels. */
 export const TILE = 48;
-export const COLS = 15;
-export const ROWS = 12;
+export const COLS = 13;
+export const ROWS = 10;
 export const MAP_W = COLS * TILE;
 export const MAP_H = ROWS * TILE;
 
@@ -21,28 +21,28 @@ export const Tile = {
 
 // 0 = ground, 1 = wall, 2 = box. Mirrored left/right and top/bottom so every
 // spawn corner gets the same layout. The 2x2 corners stay empty for spawning.
+// There is no border wall: the client frames the arena, and everything off
+// the map counts as wall (see isWall), so players and bombs stop at the edge.
 // prettier-ignore
 export const MAP: readonly (readonly number[])[] = [
-  [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
-  [1,0,0,2,2,2,2,2,2,2,2,2,0,0,1],
-  [1,0,1,2,1,2,1,2,1,2,1,2,1,0,1],
-  [1,2,2,2,2,2,0,0,0,2,2,2,2,2,1],
-  [1,2,1,2,1,0,1,2,1,0,1,2,1,2,1],
-  [1,2,2,0,2,2,2,2,2,2,2,0,2,2,1],
-  [1,2,2,0,2,2,2,2,2,2,2,0,2,2,1],
-  [1,2,1,2,1,0,1,2,1,0,1,2,1,2,1],
-  [1,2,2,2,2,2,0,0,0,2,2,2,2,2,1],
-  [1,0,1,2,1,2,1,2,1,2,1,2,1,0,1],
-  [1,0,0,2,2,2,2,2,2,2,2,2,0,0,1],
-  [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+  [0,0,2,2,2,2,2,2,2,2,2,0,0],
+  [0,1,2,1,2,1,2,1,2,1,2,1,0],
+  [2,2,2,2,2,0,0,0,2,2,2,2,2],
+  [2,1,2,1,0,1,2,1,0,1,2,1,2],
+  [2,2,0,2,2,2,2,2,2,2,0,2,2],
+  [2,2,0,2,2,2,2,2,2,2,0,2,2],
+  [2,1,2,1,0,1,2,1,0,1,2,1,2],
+  [2,2,2,2,2,0,0,0,2,2,2,2,2],
+  [0,1,2,1,2,1,2,1,2,1,2,1,0],
+  [0,0,2,2,2,2,2,2,2,2,2,0,0],
 ];
 
 /** Spawn tiles (col, row), one per player in join order. */
 export const SPAWNS: readonly (readonly [number, number])[] = [
-  [1, 1],
-  [COLS - 2, ROWS - 2],
-  [COLS - 2, 1],
-  [1, ROWS - 2],
+  [0, 0],
+  [COLS - 1, ROWS - 1],
+  [COLS - 1, 0],
+  [0, ROWS - 1],
 ];
 
 export const PowerUp = {

@@ -58,10 +58,6 @@ export class LobbyScene extends Phaser.Scene {
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, off);
     this.sync();
 
-    this.input.keyboard?.on("keydown-ESC", () => {
-      // Only from the join screen: leaving the lobby should be deliberate.
-      if (this.view === "join") this.goTo(SceneKeys.Menu);
-    });
   }
 
   private goTo(key: typeof SceneKeys.Menu | typeof SceneKeys.Game) {
@@ -225,8 +221,8 @@ export class LobbyScene extends Phaser.Scene {
             class: btnSmall,
             on: { click: () => this.goTo(SceneKeys.Menu) },
           },
-          icon("back"),
-          "Back",
+          icon("home"),
+          "Home",
         ),
         activeGames,
       ),

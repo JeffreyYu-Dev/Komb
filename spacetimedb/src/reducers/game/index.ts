@@ -1,7 +1,7 @@
 import { t, SenderError } from "spacetimedb/server";
 import { ScheduleAt, Timestamp } from "spacetimedb";
 import spacetimedb, { gameBomb } from "@/db/tables";
-import { WORLD_H, WORLD_W, endGame, gameSolid, micros } from "./helpers";
+import { WORLD_H, WORLD_W, endGame, gameSolid, micros, removeFromGame } from "./helpers";
 import { config } from "@/config";
 import {
   COLS,
@@ -91,6 +91,18 @@ export const endGameEarly = spacetimedb.reducer((ctx) => {
   }
 
   endGame(ctx, gp.gameId);
+});
+
+// Leave the match but stay in the lobby (the game's Exit button). The game
+// ends for everyone if too few players are left.
+export const leaveGame = spacetimedb.reducer((ctx) => {
+  if (!ctx.db.gamePlayer.id.find(ctx.sender)) {
+    throw new SenderError("You are not in a game");
+  }
+  removeFromGame(ctx, ctx.sender);
+  // Back in the lobby you start out not ready, as after any game.
+  const lp = ctx.db.lobbyPlayer.id.find(ctx.sender);
+  if (lp?.ready) ctx.db.lobbyPlayer.id.update({ ...lp, ready: false });
 });
 
 // Called by the client while it moves. Also picks up any powerup on the

@@ -29,6 +29,11 @@
   --color-sky: #3b7de0;
 }
 
+body {
+  background: var(--color-ink) url("/assets/pixel-art/ui/bg_pattern.png") repeat;
+  image-rendering: pixelated;
+}
+
 @layer components {
   .pixelated {
     image-rendering: pixelated;
@@ -40,6 +45,15 @@
     border-width: 18px 18px 24px;
     border-image: url("/assets/pixel-art/ui/panel.png") 18 18 24 fill / 18px
       18px 24px stretch;
+    image-rendering: pixelated;
+  }
+
+  /* The same parchment art as a frame only (no fill): goes around the arena. */
+  .px-frame {
+    border-style: solid;
+    border-width: 18px 18px 24px;
+    border-image: url("/assets/pixel-art/ui/panel.png") 18 18 24 / 18px 18px
+      24px stretch;
     image-rendering: pixelated;
   }
 

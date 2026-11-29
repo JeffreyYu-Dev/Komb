@@ -1,4 +1,5 @@
 import Phaser from "phaser";
+import type { Identity } from "spacetimedb";
 import { SceneKeys, fadeIn, onResize, switchScene } from "./keys";
 import { net } from "../net";
 import Bomb from "../entities/Bomb";
@@ -54,7 +55,12 @@ export class GameScene extends Phaser.Scene {
   private me: Player | null = null;
   private bombs = new Map<bigint, Bomb>();
   private powerups = new Map<bigint, { sprite: Phaser.GameObjects.Sprite; kind: PowerupFx }>();
-  private hud: Record<"bombs" | "radius" | "speed", HTMLElement> | null = null;
+  private ui: {
+    frame: HTMLElement;
+    players: HTMLElement;
+    count: HTMLElement;
+    stats: Record<"bombs" | "radius" | "speed", HTMLElement>;
+  } | null = null;
 
   // Boxes the server says are still standing ("col,row").
   private boxes = new Set<string>();
@@ -85,14 +91,11 @@ export class GameScene extends Phaser.Scene {
     this.lastSent = { x: NaN, y: NaN, at: 0 };
 
     this.createTilemap();
-    this.createHud();
+    this.createLayout();
 
-    // Fit the arena in the window.
-    onResize(this, (w, h) => {
-      const cam = this.cameras.main;
-      cam.setZoom(Phaser.Math.Clamp(Math.min(w / MAP_W, h / MAP_H) * 0.95, 0.4, 2));
-      cam.centerOn(MAP_W / 2, MAP_H / 2);
-    });
+    // Fit the arena into the space left of the sidebar and above the bar,
+    // and put the frame around it.
+    onResize(this, (w, h) => this.layout(w, h));
 
     // The server decides when the game is over (host ends it, or too few
     // players are left). When our my_game row goes away, return to the lobby.
@@ -106,12 +109,6 @@ export class GameScene extends Phaser.Scene {
     const off = net.onChange(onChange);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, off);
     onChange();
-
-    // Esc: the host ends the game for everyone. Other players stay in; there
-    // is no "leave game but stay in lobby" reducer yet.
-    this.input.keyboard!.on("keydown-ESC", () => {
-      if (net.isHost()) void net.call((c) => c.reducers.endGameEarly({}));
-    });
 
     // WASD to move, Space to drop a bomb, E to kick the nearest bomb.
     this.keys = this.input.keyboard!.addKeys("W,A,S,D,E,SPACE") as Record<
@@ -150,10 +147,10 @@ export class GameScene extends Phaser.Scene {
     return above ? GroundTile.shaded(v) : GroundTile.plain(v);
   }
 
-  /** The connected wall frame for a wall cell: joins every neighbouring wall (and the map edge). */
+  /** The connected wall frame for a wall cell: joins every neighbouring wall. */
   private wallTileAt(col: number, row: number) {
     const wall = (c: number, r: number) =>
-      r < 0 || c < 0 || r >= ROWS || c >= COLS || MAP[r][c] === Tile.Wall;
+      r >= 0 && c >= 0 && r < ROWS && c < COLS && MAP[r][c] === Tile.Wall;
     let mask = 0;
     if (wall(col, row - 1)) mask |= WallSide.N;
     if (wall(col + 1, row)) mask |= WallSide.E;
@@ -162,47 +159,178 @@ export class GameScene extends Phaser.Scene {
     return wallTile(mask);
   }
 
-  // ---------- HUD ----------
+  // ---------- layout: framed arena, player sidebar, abilities bar ----------
 
-  /** Your abilities across the top: bombs, blast reach, speed, and kick. */
-  private createHud() {
-    const stat = (kind: string, label: string) => {
-      const value = h("span", { class: "min-w-5 text-xl font-bold" });
-      const el = h(
+  private createLayout() {
+    const btn = (variant: string, iconName: string, label: string, onClick: () => void) =>
+      h(
+        "button",
+        { class: `px-btn px-btn-${variant} px-btn-sm flex-1`, on: { click: onClick } },
+        h("img", { src: `${ART_BASE}ui/icon_${iconName}.png`, alt: "" }),
+        label,
+      );
+    const stat = (kind: string, label: string, value: HTMLElement) =>
+      h(
         "div",
         { class: "flex items-center gap-1.5", title: label },
         h("img", { src: `${ART_BASE}ui/hud_${kind}.png`, alt: label, class: "pixelated size-11" }),
         value,
       );
-      return [el, value] as const;
-    };
-    const [bombs, bombsV] = stat("bombs", "Bombs");
-    const [radius, radiusV] = stat("radius", "Blast reach");
-    const [speed, speedV] = stat("speed", "Speed");
-    const [kick, kickV] = stat("kick", "Kick (E)");
-    kickV.textContent = "E";
-    const root = h(
-      "div",
-      {
-        class:
-          "pointer-events-none absolute top-3 left-1/2 flex -translate-x-1/2 items-center gap-5 border-[3px] border-ink bg-[#2e2340]/85 px-4 py-1.5 text-parchment-light [text-shadow:0_2px_0_var(--color-ink)]",
-      },
-      bombs,
-      radius,
-      speed,
-      kick,
+    const val = () => h("span", { class: "min-w-4 text-2xl font-bold" });
+    const stats = { bombs: val(), radius: val(), speed: val() };
+    const kickKey = val();
+    kickKey.textContent = "E";
+
+    const frame = h("div", { class: "px-frame pointer-events-none absolute" });
+    const count = h("span", { class: "text-sm font-bold text-muted" });
+    const players = h("ul", { class: "space-y-2" });
+
+    const exit = btn("danger", "exit", "Exit", async () => {
+      // Leave the match but stay in the lobby; the scene switches back to the
+      // lobby when the server drops our my_game row.
+      exit.disabled = true;
+      const err = await net.call((c) => c.reducers.leaveGame({}));
+      if (err) {
+        console.warn("leaveGame:", err);
+        exit.disabled = false;
+      }
+    });
+    const home = btn("secondary", "home", "Home", () => {
+      // Switch first: leaving the lobby also ends our game, which would
+      // otherwise send us to the lobby screen.
+      switchScene(this, SceneKeys.Menu);
+      void net.call((c) => c.reducers.leaveLobby({}));
+    });
+
+    const sidebar = h(
+      "aside",
+      { class: "px-panel pointer-events-auto absolute top-3.5 right-3.5 bottom-3.5 flex w-[300px] flex-col px-2 py-1 text-ink" },
+      h(
+        "div",
+        { class: "mb-3 flex items-baseline justify-between border-b-[3px] border-parchment-dark pb-2" },
+        h("h2", { class: "text-2xl font-bold" }, "Players"),
+        count,
+      ),
+      players,
+      h("div", { class: "flex-1" }),
+      h("div", { class: "flex gap-2 border-t-[3px] border-parchment-dark pt-3" }, home, exit),
     );
+
+    const bar = h(
+      "div",
+      { class: "px-panel pointer-events-auto absolute bottom-3.5 left-3.5 right-[328px] flex h-[96px] items-center gap-6 px-3 text-ink" },
+      h("span", { class: "text-lg font-bold text-muted uppercase" }, "Abilities"),
+      stat("bombs", "Bombs you can place at once", stats.bombs),
+      stat("radius", "Blast reach", stats.radius),
+      stat("speed", "Speed", stats.speed),
+      stat("kick", "Kick a bomb: E", kickKey),
+      h(
+        "p",
+        { class: "ml-auto text-right text-sm leading-snug text-muted" },
+        "WASD move · Mouse aim",
+        h("br", {}),
+        "Space bomb · E kick",
+      ),
+    );
+
+    const root = h("div", { class: "absolute inset-0" }, frame, sidebar, bar);
     document.getElementById("ui")!.append(root);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => root.remove());
-    this.hud = { bombs: bombsV, radius: radiusV, speed: speedV };
+    this.ui = { frame, players, count, stats };
   }
 
-  private updateHud() {
-    if (!this.hud || !this.me) return;
-    this.hud.bombs.textContent = String(this.me.getMaxBomb());
-    this.hud.radius.textContent = String(this.me.getBombPower());
-    const level = Math.round((this.me.getSpeed() - GAME.playerSpeed) / GAME.speedStep) + 1;
-    this.hud.speed.textContent = String(level);
+  /** Size the arena camera to fit the free space, and frame it. */
+  private layout(w: number, h: number) {
+    // Space taken by the sidebar (300 + gaps), the bar (96 + gaps) and the
+    // frame's own border (18 sides and top, 24 bottom).
+    const GAP = 14, SIDEBAR = 300, BAR = 96, F = { side: 18, top: 18, bottom: 24 };
+    const availW = w - SIDEBAR - 3 * GAP - 2 * F.side;
+    const availH = h - BAR - 3 * GAP - F.top - F.bottom;
+    const zoom = Phaser.Math.Clamp(Math.min(availW / MAP_W, availH / MAP_H), 0.25, 3);
+    const vw = Math.round(MAP_W * zoom), vh = Math.round(MAP_H * zoom);
+    const vx = Math.round(GAP + F.side + (availW - vw) / 2);
+    const vy = Math.round(GAP + F.top + (availH - vh) / 2);
+
+    const cam = this.cameras.main;
+    cam.setViewport(vx, vy, vw, vh);
+    cam.setZoom(zoom);
+    cam.centerOn(MAP_W / 2, MAP_H / 2);
+
+    if (this.ui) {
+      Object.assign(this.ui.frame.style, {
+        left: `${vx - F.side}px`,
+        top: `${vy - F.top}px`,
+        width: `${vw + 2 * F.side}px`,
+        height: `${vh + F.top + F.bottom}px`,
+      });
+    }
+  }
+
+  /** Refresh the player list and your ability numbers. */
+  private updateLayout() {
+    if (!this.ui) return;
+    const members = net.members();
+    const rows = net.gamePlayers();
+    this.ui.count.textContent = `${rows.length} playing`;
+
+    const statIcon = (kind: string, value: number | string) =>
+      h(
+        "span",
+        { class: "flex items-center gap-0.5" },
+        h("img", { src: `${ART_BASE}ui/hud_${kind}.png`, alt: "", class: "pixelated size-[22px]" }),
+        String(value),
+      );
+    const speedLevel = (speed: number) => Math.round((speed - GAME.playerSpeed) / GAME.speedStep) + 1;
+
+    // in join order, so the list matches player colours
+    const order = (id: Identity) => {
+      const i = members.findIndex((m) => m.id.isEqual(id));
+      return i < 0 ? 99 : i;
+    };
+    this.ui.players.replaceChildren(
+      ...[...rows].sort((a, b) => order(a.id) - order(b.id)).map((row) => {
+        const m = members.find((mm) => mm.id.isEqual(row.id));
+        const isMe = net.isMe(row.id);
+        const color = playerColor(row.id, members);
+        return h(
+          "li",
+          {
+            class: `flex items-center gap-2 border-[3px] border-ink px-1.5 py-1 shadow-[inset_0_-3px_0_var(--color-parchment-dark)] ${
+              isMe ? "bg-parchment-light" : "bg-parchment"
+            }`,
+          },
+          h("img", {
+            src: `${ART_BASE}players/portrait_${color}.png`,
+            alt: color,
+            class: `pixelated size-14 shrink-0 ${m && !m.online ? "opacity-40 grayscale" : ""}`,
+          }),
+          h(
+            "div",
+            { class: "min-w-0 flex-1" },
+            h(
+              "div",
+              { class: "flex items-center gap-1 font-bold" },
+              h("span", { class: "truncate" }, m?.username ?? "Player"),
+              isMe && h("span", { class: "shrink-0 font-normal text-muted" }, "(you)"),
+              m?.isHost && h("img", { src: `${ART_BASE}ui/icon_crown.png`, alt: "Host", title: "Host", class: "pixelated size-5" }),
+            ),
+            h(
+              "div",
+              { class: "mt-0.5 flex gap-2.5 text-sm font-bold" },
+              statIcon("bombs", row.maxBombs),
+              statIcon("radius", row.bombPower),
+              statIcon("speed", speedLevel(row.speed)),
+            ),
+          ),
+        );
+      }),
+    );
+
+    if (this.me) {
+      this.ui.stats.bombs.textContent = String(this.me.getMaxBomb());
+      this.ui.stats.radius.textContent = String(this.me.getBombPower());
+      this.ui.stats.speed.textContent = String(speedLevel(this.me.getSpeed()));
+    }
   }
 
   // ---------- server state -> scene ----------
@@ -212,7 +340,7 @@ export class GameScene extends Phaser.Scene {
     this.syncPowerups();
     this.syncPlayers();
     this.syncBombs();
-    this.updateHud();
+    this.updateLayout();
   }
 
   private syncBoxes() {

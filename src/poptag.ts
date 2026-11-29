@@ -8,7 +8,8 @@ import { GameScene } from "./scenes/GameScene";
 
 const config: Phaser.Types.Core.GameConfig = {
   type: Phaser.AUTO,
-  backgroundColor: "#1b1426",
+  // Transparent, so the page's pattern shows around the framed arena.
+  transparent: true,
   // Nearest-neighbour scaling keeps the pixel art crisp.
   pixelArt: true,
   roundPixels: true,

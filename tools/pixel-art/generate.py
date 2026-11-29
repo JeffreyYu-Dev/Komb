@@ -145,6 +145,8 @@ ICONS = {
     "lock": [".XXX.", "X...X", "X...X", "XXXXX", "XX.XX", "XXXXX"],
     "gear": ["..X.X..", ".XXXXX.", "XXX.XXX", ".X...X.", "XXX.XXX", ".XXXXX.", "..X.X.."],
     "user": ["..XXX..", ".XXXXX.", "..XXX..", ".......", ".XXXXX.", "XXXXXXX"],
+    "home": ["...X...", "..XXX..", ".XXXXX.", "XXXXXXX", ".XX.XX.", ".XX.XX."],
+    "exit": ["XXXX...", "X..X...", "X..X.X.", "X..XXXX", "X..X.X.", "XXXX..."],
 }
 
 
