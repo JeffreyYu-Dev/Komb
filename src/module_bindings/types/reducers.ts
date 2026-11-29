@@ -9,18 +9,22 @@ import { type Infer as __Infer } from "spacetimedb";
 import CreateLobbyReducer from "../create_lobby_reducer";
 import EndGameEarlyReducer from "../end_game_early_reducer";
 import JoinLobbyReducer from "../join_lobby_reducer";
+import KickBombReducer from "../kick_bomb_reducer";
 import KickPlayerReducer from "../kick_player_reducer";
 import LeaveLobbyReducer from "../leave_lobby_reducer";
 import MovePlayerReducer from "../move_player_reducer";
+import PlaceBombReducer from "../place_bomb_reducer";
 import StartGameReducer from "../start_game_reducer";
 import ToggleReadyReducer from "../toggle_ready_reducer";
 
 export type CreateLobbyParams = __Infer<typeof CreateLobbyReducer>;
 export type EndGameEarlyParams = __Infer<typeof EndGameEarlyReducer>;
 export type JoinLobbyParams = __Infer<typeof JoinLobbyReducer>;
+export type KickBombParams = __Infer<typeof KickBombReducer>;
 export type KickPlayerParams = __Infer<typeof KickPlayerReducer>;
 export type LeaveLobbyParams = __Infer<typeof LeaveLobbyReducer>;
 export type MovePlayerParams = __Infer<typeof MovePlayerReducer>;
+export type PlaceBombParams = __Infer<typeof PlaceBombReducer>;
 export type StartGameParams = __Infer<typeof StartGameReducer>;
 export type ToggleReadyParams = __Infer<typeof ToggleReadyReducer>;
 

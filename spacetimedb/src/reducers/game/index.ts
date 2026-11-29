@@ -1,7 +1,21 @@
 import { t, SenderError } from "spacetimedb/server";
-import spacetimedb from "@/db/tables";
-import { WORLD_H, WORLD_W, endGame } from "./helpers";
+import { ScheduleAt, Timestamp } from "spacetimedb";
+import spacetimedb, { gameBomb } from "@/db/tables";
+import { WORLD_H, WORLD_W, endGame, gameSolid, micros } from "./helpers";
 import { config } from "@/config";
+import {
+  COLS,
+  GAME,
+  MAP,
+  PowerUp,
+  ROWS,
+  SPAWNS,
+  Tile,
+  boxKey,
+  tileCenter,
+  toTile,
+} from "@/shared/map";
+import { blast, bombPosition } from "@/shared/physics";
 
 // Host starts a game for their lobby. The lobby stays; its players are
 // copied into game_player for the length of the game.
@@ -19,7 +33,10 @@ export const startGame = spacetimedb.reducer((ctx) => {
     throw new SenderError("The game has already started");
   }
 
-  const players = [...ctx.db.lobbyPlayer.lobbyId.filter(lobby.code)];
+  const players = [...ctx.db.lobbyPlayer.lobbyId.filter(lobby.code)].sort(
+    (a, b) =>
+      Number(a.joinedAt.microsSinceUnixEpoch - b.joinedAt.microsSinceUnixEpoch),
+  );
   if (players.length < config.min_players) {
     throw new SenderError(
       `Need at least ${config.min_players} players to start`,
@@ -35,16 +52,29 @@ export const startGame = spacetimedb.reducer((ctx) => {
     startedAt: ctx.timestamp,
   });
 
-  // Spawn each player at a random spot, away from the edges.
-  const margin = 100;
-  for (const p of players) {
+  // Boxes from the shared map.
+  for (let row = 0; row < ROWS; row++) {
+    for (let col = 0; col < COLS; col++) {
+      if (MAP[row][col] === Tile.Box) {
+        ctx.db.gameBox.insert({ id: 0n, gameId: game.id, col, row });
+      }
+    }
+  }
+
+  // Each player starts in their own corner, in join order.
+  players.forEach((p, i) => {
+    const [col, row] = SPAWNS[i % SPAWNS.length];
+    const { x, y } = tileCenter(col, row);
     ctx.db.gamePlayer.insert({
       id: p.id,
       gameId: game.id,
-      x: margin + ctx.random() * (WORLD_W - 2 * margin),
-      y: margin + ctx.random() * (WORLD_H - 2 * margin),
+      x,
+      y,
+      speed: GAME.playerSpeed,
+      bombPower: GAME.bombPower,
+      maxBombs: GAME.maxBombs,
     });
-  }
+  });
 });
 
 // Host ends the game early; everyone goes back to the lobby.
@@ -63,7 +93,8 @@ export const endGameEarly = spacetimedb.reducer((ctx) => {
   endGame(ctx, gp.gameId);
 });
 
-// Called by the client while it moves.
+// Called by the client while it moves. Also picks up any powerup on the
+// tile the player is now standing on.
 export const movePlayer = spacetimedb.reducer(
   { x: t.f32(), y: t.f32() },
   (ctx, { x, y }) => {
@@ -72,10 +103,164 @@ export const movePlayer = spacetimedb.reducer(
       throw new SenderError("You are not in a game");
     }
 
-    ctx.db.gamePlayer.id.update({
+    const next = {
       ...gp,
       x: Math.min(Math.max(x, 0), WORLD_W),
       y: Math.min(Math.max(y, 0), WORLD_H),
+    };
+
+    const col = toTile(next.x);
+    const row = toTile(next.y);
+    for (const p of [...ctx.db.gamePowerup.gameId.filter(gp.gameId)]) {
+      if (p.col !== col || p.row !== row) continue;
+      ctx.db.gamePowerup.id.delete(p.id);
+      if (p.kind === PowerUp.BiggerRadius) {
+        next.bombPower = Math.min(next.bombPower + 1, GAME.maxBombPower);
+      } else if (p.kind === PowerUp.Speed) {
+        next.speed = Math.min(next.speed + GAME.speedStep, GAME.maxSpeed);
+      } else if (p.kind === PowerUp.MoreBombs) {
+        next.maxBombs = Math.min(next.maxBombs + 1, GAME.maxBombsCap);
+      }
+    }
+
+    ctx.db.gamePlayer.id.update(next);
+  },
+);
+
+// Drop a bomb where the player stands. It sits still until someone kicks it.
+export const placeBomb = spacetimedb.reducer((ctx) => {
+  const gp = ctx.db.gamePlayer.id.find(ctx.sender);
+  if (!gp) {
+    throw new SenderError("You are not in a game");
+  }
+
+  let mine = 0;
+  for (const b of ctx.db.gameBomb.gameId.filter(gp.gameId)) {
+    if (b.owner.equals(ctx.sender)) mine++;
+  }
+  if (mine >= gp.maxBombs) {
+    throw new SenderError("No bombs left");
+  }
+
+  const explodeMicros =
+    ctx.timestamp.microsSinceUnixEpoch + BigInt(GAME.fuseMs) * 1000n;
+  ctx.db.gameBomb.insert({
+    scheduledId: 0n,
+    scheduledAt: ScheduleAt.time(explodeMicros),
+    gameId: gp.gameId,
+    owner: ctx.sender,
+    power: gp.bombPower,
+    placedAt: ctx.timestamp,
+    explodeAt: new Timestamp(explodeMicros),
+    x: gp.x,
+    y: gp.y,
+    dirX: 0,
+    dirY: 0,
+    speed: 0,
+    kickedAt: ctx.timestamp,
+  });
+});
+
+// Kick a bomb away from the player (the direction is player -> bomb).
+// Works on bombs that are already rolling too.
+export const kickBomb = spacetimedb.reducer(
+  { bombId: t.u64(), power: t.f64() },
+  (ctx, { bombId, power }) => {
+    const gp = ctx.db.gamePlayer.id.find(ctx.sender);
+    if (!gp) {
+      throw new SenderError("You are not in a game");
+    }
+    const bomb = ctx.db.gameBomb.scheduledId.find(bombId);
+    if (!bomb || bomb.gameId !== gp.gameId) {
+      throw new SenderError("Bomb not found");
+    }
+    if (ctx.timestamp.microsSinceUnixEpoch >= bomb.explodeAt.microsSinceUnixEpoch) {
+      return; // about to explode, too late to kick
+    }
+
+    // Where the bomb is right now.
+    const pos = bombPosition(
+      bomb,
+      micros(ctx.timestamp) - micros(bomb.kickedAt),
+      gameSolid(ctx, gp.gameId),
+    );
+
+    const dx = pos.x - gp.x;
+    const dy = pos.y - gp.y;
+    const dist = Math.hypot(dx, dy);
+    const reach = GAME.playerRadius + GAME.bombRadius + GAME.kickReach;
+    if (dist > reach) {
+      throw new SenderError("Too far from the bomb");
+    }
+
+    ctx.db.gameBomb.scheduledId.update({
+      ...bomb,
+      x: pos.x,
+      y: pos.y,
+      dirX: dist > 0.001 ? dx / dist : 1,
+      dirY: dist > 0.001 ? dy / dist : 0,
+      speed: Math.min(Math.max(power, 0), GAME.maxKickSpeed),
+      kickedAt: ctx.timestamp,
     });
+  },
+);
+
+// Runs at a bomb's explodeAt (its row is the schedule). Clients draw the
+// blast themselves; the server only breaks boxes and drops powerups.
+// SpacetimeDB deletes the bomb row after this returns.
+export const explodeBomb = spacetimedb.reducer(
+  { onSchedule: gameBomb },
+  { bomb: gameBomb.rowType },
+  (ctx, { bomb }) => {
+    if (!ctx.sender.equals(ctx.databaseIdentity)) {
+      throw new SenderError("Bombs explode on their own");
+    }
+    if (!ctx.db.game.id.find(bomb.gameId)) return;
+
+    // Use explodeAt rather than ctx.timestamp (the scheduler may run a few
+    // ms late), so the server agrees with what clients computed.
+    const at = micros(bomb.explodeAt);
+    const solid = gameSolid(ctx, bomb.gameId);
+    const pos = bombPosition(bomb, at - micros(bomb.kickedAt), solid);
+
+    const boxes = new Map<string, bigint>();
+    for (const b of ctx.db.gameBox.gameId.filter(bomb.gameId)) {
+      boxes.set(boxKey(b.col, b.row), b.id);
+    }
+    const hit = blast(toTile(pos.x), toTile(pos.y), bomb.power, (c, r) =>
+      boxes.has(boxKey(c, r)),
+    );
+    if (hit.boxes.length === 0) return;
+
+    // Removing boxes changes how rolling bombs bounce from now on. Restart
+    // their paths from where they are at `at` (computed with the old
+    // boxes), so everyone's replay stays the same.
+    for (const other of [...ctx.db.gameBomb.gameId.filter(bomb.gameId)]) {
+      if (other.scheduledId === bomb.scheduledId || other.speed <= 0) continue;
+      const since = at - micros(other.kickedAt);
+      if (since <= 0) continue;
+      const p = bombPosition(other, since, solid);
+      ctx.db.gameBomb.scheduledId.update({
+        ...other,
+        x: p.x,
+        y: p.y,
+        dirX: p.dirX,
+        dirY: p.dirY,
+        kickedAt: bomb.explodeAt,
+      });
+    }
+
+    for (const [col, row] of hit.boxes) {
+      ctx.db.gameBox.id.delete(boxes.get(boxKey(col, row))!);
+      if (ctx.random() < GAME.powerupDropChance) {
+        ctx.db.gamePowerup.insert({
+          id: 0n,
+          gameId: bomb.gameId,
+          col,
+          row,
+          kind: ctx.random.integerInRange(1, 3),
+        });
+      }
+    }
   },
 );

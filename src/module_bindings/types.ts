@@ -40,11 +40,61 @@ export const Game = __t.object("Game", {
 });
 export type Game = __Infer<typeof Game>;
 
+export const GameBomb = __t.object("GameBomb", {
+  scheduledId: __t.u64(),
+  scheduledAt: __t.scheduleAt(),
+  gameId: __t.u64(),
+  owner: __t.identity(),
+  power: __t.u8(),
+  placedAt: __t.timestamp(),
+  explodeAt: __t.timestamp(),
+  x: __t.f64(),
+  y: __t.f64(),
+  dirX: __t.f64(),
+  dirY: __t.f64(),
+  speed: __t.f64(),
+  kickedAt: __t.timestamp(),
+});
+export type GameBomb = __Infer<typeof GameBomb>;
+
+export const GameBombState = __t.object("GameBombState", {
+  id: __t.u64(),
+  owner: __t.identity(),
+  power: __t.u8(),
+  placedAt: __t.timestamp(),
+  explodeAt: __t.timestamp(),
+  x: __t.f64(),
+  y: __t.f64(),
+  dirX: __t.f64(),
+  dirY: __t.f64(),
+  speed: __t.f64(),
+  kickedAt: __t.timestamp(),
+});
+export type GameBombState = __Infer<typeof GameBombState>;
+
+export const GameBox = __t.object("GameBox", {
+  id: __t.u64(),
+  gameId: __t.u64(),
+  col: __t.u8(),
+  row: __t.u8(),
+});
+export type GameBox = __Infer<typeof GameBox>;
+
+export const GameBoxState = __t.object("GameBoxState", {
+  id: __t.u64(),
+  col: __t.u8(),
+  row: __t.u8(),
+});
+export type GameBoxState = __Infer<typeof GameBoxState>;
+
 export const GamePlayer = __t.object("GamePlayer", {
   id: __t.identity(),
   gameId: __t.u64(),
   x: __t.f32(),
   y: __t.f32(),
+  speed: __t.f32(),
+  bombPower: __t.u8(),
+  maxBombs: __t.u8(),
 });
 export type GamePlayer = __Infer<typeof GamePlayer>;
 
@@ -52,8 +102,28 @@ export const GamePlayerState = __t.object("GamePlayerState", {
   id: __t.identity(),
   x: __t.f32(),
   y: __t.f32(),
+  speed: __t.f32(),
+  bombPower: __t.u8(),
+  maxBombs: __t.u8(),
 });
 export type GamePlayerState = __Infer<typeof GamePlayerState>;
+
+export const GamePowerup = __t.object("GamePowerup", {
+  id: __t.u64(),
+  gameId: __t.u64(),
+  col: __t.u8(),
+  row: __t.u8(),
+  kind: __t.u8(),
+});
+export type GamePowerup = __Infer<typeof GamePowerup>;
+
+export const GamePowerupState = __t.object("GamePowerupState", {
+  id: __t.u64(),
+  col: __t.u8(),
+  row: __t.u8(),
+  kind: __t.u8(),
+});
+export type GamePowerupState = __Infer<typeof GamePowerupState>;
 
 export const Lobby = __t.object("Lobby", {
   code: __t.string(),
@@ -82,6 +152,12 @@ export type LobbyPlayer = __Infer<typeof LobbyPlayer>;
 export const MyGame = __t.object("MyGame", {});
 export type MyGame = __Infer<typeof MyGame>;
 
+export const MyGameBombs = __t.object("MyGameBombs", {});
+export type MyGameBombs = __Infer<typeof MyGameBombs>;
+
+export const MyGameBoxes = __t.object("MyGameBoxes", {});
+export type MyGameBoxes = __Infer<typeof MyGameBoxes>;
+
 export const MyGameInfo = __t.object("MyGameInfo", {
   id: __t.u64(),
   startedAt: __t.timestamp(),
@@ -90,6 +166,9 @@ export type MyGameInfo = __Infer<typeof MyGameInfo>;
 
 export const MyGamePlayers = __t.object("MyGamePlayers", {});
 export type MyGamePlayers = __Infer<typeof MyGamePlayers>;
+
+export const MyGamePowerups = __t.object("MyGamePowerups", {});
+export type MyGamePowerups = __Infer<typeof MyGamePowerups>;
 
 export const MyLobby = __t.object("MyLobby", {});
 export type MyLobby = __Infer<typeof MyLobby>;

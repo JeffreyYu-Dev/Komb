@@ -10,6 +10,36 @@ const GamePlayerState = t.row("GamePlayerState", {
   id: t.identity().primaryKey(),
   x: t.f32(),
   y: t.f32(),
+  speed: t.f32(),
+  bombPower: t.u8(),
+  maxBombs: t.u8(),
+});
+
+const GameBoxState = t.row("GameBoxState", {
+  id: t.u64().primaryKey(),
+  col: t.u8(),
+  row: t.u8(),
+});
+
+const GameBombState = t.row("GameBombState", {
+  id: t.u64().primaryKey(),
+  owner: t.identity(),
+  power: t.u8(),
+  placedAt: t.timestamp(),
+  explodeAt: t.timestamp(),
+  x: t.f64(),
+  y: t.f64(),
+  dirX: t.f64(),
+  dirY: t.f64(),
+  speed: t.f64(),
+  kickedAt: t.timestamp(),
+});
+
+const GamePowerupState = t.row("GamePowerupState", {
+  id: t.u64().primaryKey(),
+  col: t.u8(),
+  row: t.u8(),
+  kind: t.u8(),
 });
 
 // Public summary of a running game. Deliberately leaves out the lobby code
@@ -44,6 +74,63 @@ export const myGamePlayers = spacetimedb.view(
       id: gp.id,
       x: gp.x,
       y: gp.y,
+      speed: gp.speed,
+      bombPower: gp.bombPower,
+      maxBombs: gp.maxBombs,
+    }));
+  },
+);
+
+// Boxes still standing in your game.
+export const myGameBoxes = spacetimedb.view(
+  { name: "my_game_boxes", public: true },
+  t.array(GameBoxState),
+  (ctx) => {
+    const me = ctx.db.gamePlayer.id.find(ctx.sender);
+    if (!me) return [];
+    return [...ctx.db.gameBox.gameId.filter(me.gameId)].map((b) => ({
+      id: b.id,
+      col: b.col,
+      row: b.row,
+    }));
+  },
+);
+
+// Bombs in your game that have not exploded yet.
+export const myGameBombs = spacetimedb.view(
+  { name: "my_game_bombs", public: true },
+  t.array(GameBombState),
+  (ctx) => {
+    const me = ctx.db.gamePlayer.id.find(ctx.sender);
+    if (!me) return [];
+    return [...ctx.db.gameBomb.gameId.filter(me.gameId)].map((b) => ({
+      id: b.scheduledId,
+      owner: b.owner,
+      power: b.power,
+      placedAt: b.placedAt,
+      explodeAt: b.explodeAt,
+      x: b.x,
+      y: b.y,
+      dirX: b.dirX,
+      dirY: b.dirY,
+      speed: b.speed,
+      kickedAt: b.kickedAt,
+    }));
+  },
+);
+
+// Powerups lying on the floor in your game.
+export const myGamePowerups = spacetimedb.view(
+  { name: "my_game_powerups", public: true },
+  t.array(GamePowerupState),
+  (ctx) => {
+    const me = ctx.db.gamePlayer.id.find(ctx.sender);
+    if (!me) return [];
+    return [...ctx.db.gamePowerup.gameId.filter(me.gameId)].map((p) => ({
+      id: p.id,
+      col: p.col,
+      row: p.row,
+      kind: p.kind,
     }));
   },
 );

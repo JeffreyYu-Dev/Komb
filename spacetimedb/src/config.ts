@@ -5,7 +5,7 @@
 // Config must live in code (or in a table if it needs to change without a
 // republish).
 
-const MIN_PLAYERS = 2;
+const MIN_PLAYERS = 1;
 const MAX_PLAYERS = 4;
 const DISCONNECT_GRACE_SECONDS = 30n;
 

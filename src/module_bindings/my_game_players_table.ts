@@ -14,4 +14,7 @@ export default __t.row({
   id: __t.identity().primaryKey(),
   x: __t.f32(),
   y: __t.f32(),
+  speed: __t.f32(),
+  bombPower: __t.u8().name("bomb_power"),
+  maxBombs: __t.u8().name("max_bombs"),
 });

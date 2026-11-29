@@ -1,10 +1,53 @@
 import Phaser from "phaser";
-import { SceneKeys, fadeIn, switchScene } from "./keys";
+import { SceneKeys, fadeIn, onResize, switchScene } from "./keys";
 import { net } from "../net";
+import Bomb from "../entities/Bomb";
+import Player from "../entities/Player";
+import {
+  COLS,
+  GAME,
+  MAP,
+  MAP_H,
+  MAP_W,
+  PowerUp,
+  ROWS,
+  TILE,
+  Tile,
+  boxKey,
+  tileCenter,
+} from "../shared/map";
+import {
+  circleFits,
+  solidWith,
+  type IsSolid,
+} from "../shared/physics";
+
+const TILESET_KEY = "arena-tiles";
+// Tile colours, in Tile order (ground, wall, box). Squares for now.
+const TILE_COLORS = [0x2b2b2b, 0x6b6b6b, 0xa0622d];
+
+const POWERUP_STYLE: Record<number, { color: number; label: string }> = {
+  [PowerUp.BiggerRadius]: { color: 0xe74c3c, label: "R" },
+  [PowerUp.Speed]: { color: 0x2ecc71, label: "S" },
+  [PowerUp.MoreBombs]: { color: 0x9b59b6, label: "B" },
+};
+
+const MOVE_SEND_MS = 50;
 
 export class GameScene extends Phaser.Scene {
-  private player!: Phaser.GameObjects.Rectangle;
   private keys!: Record<string, Phaser.Input.Keyboard.Key>;
+  private layer!: Phaser.Tilemaps.TilemapLayer | Phaser.Tilemaps.TilemapGPULayer;
+
+  private players = new Map<string, Player>();
+  private me: Player | null = null;
+  private bombs = new Map<bigint, Bomb>();
+  private powerups = new Map<bigint, Phaser.GameObjects.GameObject[]>();
+
+  // Boxes the server says are still standing ("col,row").
+  private boxes = new Set<string>();
+  private isSolid: IsSolid = solidWith(this.boxes);
+
+  private lastSent = { x: NaN, y: NaN, at: 0 };
 
   constructor() {
     super(SceneKeys.Game);
@@ -13,14 +56,36 @@ export class GameScene extends Phaser.Scene {
   create() {
     fadeIn(this);
 
+    // A scene instance is reused when a new game starts; reset its state.
+    this.players.clear();
+    this.me = null;
+    this.bombs.clear();
+    this.powerups.clear();
+    this.boxes = new Set();
+    this.isSolid = solidWith(this.boxes);
+    this.lastSent = { x: NaN, y: NaN, at: 0 };
+
+    this.createTilemap();
+
+    // Fit the arena in the window.
+    onResize(this, (w, h) => {
+      const cam = this.cameras.main;
+      cam.setZoom(Phaser.Math.Clamp(Math.min(w / MAP_W, h / MAP_H) * 0.95, 0.4, 2));
+      cam.centerOn(MAP_W / 2, MAP_H / 2);
+    });
+
     // The server decides when the game is over (host ends it, or too few
     // players are left). When our my_game row goes away, return to the lobby.
-    const backToLobby = () => {
-      if (net.synced && !net.game()) switchScene(this, SceneKeys.Lobby);
+    const onChange = () => {
+      if (net.synced && !net.game()) {
+        switchScene(this, SceneKeys.Lobby);
+        return;
+      }
+      this.syncFromServer();
     };
-    const off = net.onChange(backToLobby);
+    const off = net.onChange(onChange);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, off);
-    backToLobby();
+    onChange();
 
     // Esc: the host ends the game for everyone. Other players stay in; there
     // is no "leave game but stay in lobby" reducer yet.
@@ -28,17 +93,8 @@ export class GameScene extends Phaser.Scene {
       if (net.isHost()) void net.call((c) => c.reducers.endGameEarly({}));
     });
 
-    // Create a blue rectangle in the middle of the screen
-    this.player = this.add.rectangle(
-      this.scale.width / 2,
-      this.scale.height / 2,
-      50,
-      25,
-      0x3498db,
-    );
-
-    // Register WASAD keyboard controls
-    this.keys = this.input.keyboard!.addKeys("W, A, S, D, SPACE") as Record<
+    // WASD to move, Space to drop a bomb, E to kick the nearest bomb.
+    this.keys = this.input.keyboard!.addKeys("W,A,S,D,E,SPACE") as Record<
       string,
       Phaser.Input.Keyboard.Key
     >;
@@ -50,59 +106,211 @@ export class GameScene extends Phaser.Scene {
     );
   }
 
-  update(_time: number, delta: number) {
-    const speed = 200;
-    const movement = speed * (delta / 1000);
+  // ---------- map ----------
 
-    let x = 0;
-    let y = 0;
-
-    if (this.keys.W.isDown) y -= 1;
-    if (this.keys.S.isDown) y += 1;
-    if (this.keys.A.isDown) x -= 1;
-    if (this.keys.D.isDown) x += 1;
-
-    const direction = new Phaser.Math.Vector2(x, y);
-    direction.normalize();
-
-    this.player.x += direction.x * movement;
-    this.player.y += direction.y * movement;
-
-    // Prevent player from leaving the arena (the visible screen, which can
-    // change size when the window is resized)
-    const { width, height } = this.scale;
-    this.player.x = Phaser.Math.Clamp(this.player.x, 20, width - 20);
-    this.player.y = Phaser.Math.Clamp(this.player.y, 20, height - 20);
-
-    // Mouse aiming and player rotation
-    const pointer = this.input.activePointer;
-    const angle = Phaser.Math.Angle.Between(
-      this.player.x,
-      this.player.y,
-      pointer.worldX,
-      pointer.worldY,
-    );
-    this.player.setRotation(angle);
-
-    // Place bomb
-    if (Phaser.Input.Keyboard.JustDown(this.keys.SPACE)) {
-      const bomb = this.add.circle(this.player.x, this.player.y, 10, 0xffffff);
-      this.time.delayedCall(3000, () => {
-        const explosion = this.add.circle(bomb.x, bomb.y, 20, 0xff0000);
-        const explosionDistance = Phaser.Math.Distance.Between(
-          this.player.x,
-          this.player.y,
-          explosion.x,
-          explosion.y,
-        );
-        if (explosionDistance <= explosion.radius) {
-          console.log("Player hit!");
-        }
-        bomb.destroy();
-        this.time.delayedCall(500, () => {
-          explosion.destroy();
-        });
+  private createTilemap() {
+    // Bake one square per tile type into a texture to use as the tileset.
+    if (!this.textures.exists(TILESET_KEY)) {
+      const g = this.add.graphics();
+      TILE_COLORS.forEach((color, i) => {
+        g.fillStyle(color);
+        g.fillRect(i * TILE, 0, TILE, TILE);
+        g.lineStyle(2, 0x000000, 0.25);
+        g.strokeRect(i * TILE + 1, 1, TILE - 2, TILE - 2);
       });
+      g.generateTexture(TILESET_KEY, TILE * TILE_COLORS.length, TILE);
+      g.destroy();
+    }
+
+    // Boxes start hidden; syncBoxes() shows the ones the server has.
+    const data = MAP.map((row) =>
+      row.map((t) => (t === Tile.Box ? Tile.Ground : t)),
+    );
+    const map = this.make.tilemap({ data, tileWidth: TILE, tileHeight: TILE });
+    const tileset = map.addTilesetImage(TILESET_KEY)!;
+    this.layer = map.createLayer(0, tileset, 0, 0)!;
+  }
+
+  // ---------- server state -> scene ----------
+
+  private syncFromServer() {
+    this.syncBoxes();
+    this.syncPowerups();
+    this.syncPlayers();
+    this.syncBombs();
+  }
+
+  private syncBoxes() {
+    this.boxes = new Set(net.boxes().map((b) => boxKey(b.col, b.row)));
+    this.isSolid = solidWith(this.boxes);
+    for (let row = 0; row < ROWS; row++) {
+      for (let col = 0; col < COLS; col++) {
+        if (MAP[row][col] !== Tile.Box) continue;
+        const want = this.boxes.has(boxKey(col, row)) ? Tile.Box : Tile.Ground;
+        if (this.layer.getTileAt(col, row)?.index !== want) {
+          this.layer.putTileAt(want, col, row);
+        }
+      }
+    }
+  }
+
+  private syncPowerups() {
+    const seen = new Set<bigint>();
+    for (const p of net.powerups()) {
+      seen.add(p.id);
+      if (this.powerups.has(p.id)) continue;
+      const { x, y } = tileCenter(p.col, p.row);
+      const style = POWERUP_STYLE[p.kind] ?? { color: 0xffffff, label: "?" };
+      const dot = this.add.circle(x, y, TILE * 0.3, style.color).setDepth(1);
+      const label = this.add
+        .text(x, y, style.label, {
+          fontFamily: "system-ui, sans-serif",
+          fontSize: "18px",
+          color: "#ffffff",
+        })
+        .setOrigin(0.5)
+        .setDepth(1);
+      this.powerups.set(p.id, [dot, label]);
+    }
+    for (const [id, objs] of this.powerups) {
+      if (seen.has(id)) continue;
+      objs.forEach((o) => o.destroy());
+      this.powerups.delete(id);
+    }
+  }
+
+  private syncPlayers() {
+    const seen = new Set<string>();
+    for (const row of net.gamePlayers()) {
+      const id = row.id.toHexString();
+      const isMe = net.isMe(row.id);
+      seen.add(id);
+      let player = this.players.get(id);
+      if (!player) {
+        const sprite = this.add
+          .rectangle(row.x, row.y, 30, 18, isMe ? 0x3498db : 0xe67e22)
+          .setDepth(2);
+        player = new Player(id, sprite);
+        this.players.set(id, player);
+        if (isMe) this.me = player;
+      }
+      player.sync(row, isMe);
+    }
+    for (const [id, player] of this.players) {
+      if (seen.has(id)) continue;
+      player.destroy();
+      this.players.delete(id);
+      if (player === this.me) this.me = null;
+    }
+  }
+
+  private syncBombs() {
+    const seen = new Set<bigint>();
+    for (const row of net.bombs()) {
+      seen.add(row.id);
+      const bomb = this.bombs.get(row.id);
+      if (bomb) bomb.setRow(row);
+      else this.bombs.set(row.id, new Bomb(this, row));
+    }
+    for (const [id, bomb] of this.bombs) {
+      if (seen.has(id)) continue;
+      // The server exploded it before our timer did (our clock estimate runs
+      // a little behind): show the blast now.
+      if (bomb.getIsActive() && net.game()) this.explode(bomb);
+      bomb.destroy();
+      this.bombs.delete(id);
+    }
+  }
+
+  // ---------- gameplay ----------
+
+  private explode(bomb: Bomb) {
+    const result = bomb.explode(this, this.isSolid, (c, r) =>
+      this.boxes.has(boxKey(c, r)),
+    );
+    if (!result || !this.me) return;
+
+    // The server breaks the boxes; we only check whether we got caught.
+    const sprite = this.me.getSprite();
+    const col = Math.floor(sprite.x / TILE);
+    const row = Math.floor(sprite.y / TILE);
+    if (result.cells.some(([c, r]) => c === col && r === row)) {
+      this.me.hit(this);
+    }
+  }
+
+  private kickNearestBomb() {
+    if (!this.me) return;
+    const { x, y } = this.me.getSprite();
+    const now = net.serverNowMicros();
+    const reach = GAME.playerRadius + GAME.bombRadius + GAME.kickReach;
+
+    let best: { id: bigint; dist: number } | null = null;
+    for (const bomb of this.bombs.values()) {
+      if (!bomb.getIsActive()) continue;
+      const p = bomb.position(now, this.isSolid);
+      const dist = Math.hypot(p.x - x, p.y - y);
+      if (dist <= reach && (!best || dist < best.dist)) {
+        best = { id: bomb.getId(), dist };
+      }
+    }
+    if (!best) return;
+    const bombId = best.id;
+    void net.call((c) =>
+      c.reducers.kickBomb({ bombId, power: GAME.kickSpeed }),
+    );
+  }
+
+  private moveMe(delta: number) {
+    const sprite = this.me!.getSprite();
+    let dx = 0;
+    let dy = 0;
+    if (this.keys.W.isDown) dy -= 1;
+    if (this.keys.S.isDown) dy += 1;
+    if (this.keys.A.isDown) dx -= 1;
+    if (this.keys.D.isDown) dx += 1;
+
+    const dir = new Phaser.Math.Vector2(dx, dy).normalize();
+    const step = this.me!.getSpeed() * (delta / 1000);
+    const r = GAME.playerRadius;
+
+    // One axis at a time, so you slide along walls instead of sticking.
+    const nx = sprite.x + dir.x * step;
+    if (dir.x && circleFits(nx, sprite.y, r, this.isSolid)) sprite.x = nx;
+    const ny = sprite.y + dir.y * step;
+    if (dir.y && circleFits(sprite.x, ny, r, this.isSolid)) sprite.y = ny;
+
+    // Face the mouse.
+    const pointer = this.input.activePointer;
+    pointer.updateWorldPoint(this.cameras.main);
+    sprite.setRotation(
+      Phaser.Math.Angle.Between(sprite.x, sprite.y, pointer.worldX, pointer.worldY),
+    );
+
+    // Tell the server where we are, a few times a second at most.
+    const now = this.time.now;
+    const moved = sprite.x !== this.lastSent.x || sprite.y !== this.lastSent.y;
+    if (moved && now - this.lastSent.at >= MOVE_SEND_MS) {
+      this.lastSent = { x: sprite.x, y: sprite.y, at: now };
+      const { x, y } = sprite;
+      void net.call((c) => c.reducers.movePlayer({ x, y }));
+    }
+  }
+
+  update(_time: number, delta: number) {
+    if (this.me) {
+      this.moveMe(delta);
+      if (Phaser.Input.Keyboard.JustDown(this.keys.SPACE)) {
+        void net.call((c) => c.reducers.placeBomb({}));
+      }
+      if (Phaser.Input.Keyboard.JustDown(this.keys.E)) {
+        this.kickNearestBomb();
+      }
+    }
+
+    const now = net.serverNowMicros();
+    for (const bomb of this.bombs.values()) {
+      if (bomb.update(now, this.isSolid)) this.explode(bomb);
     }
   }
 }

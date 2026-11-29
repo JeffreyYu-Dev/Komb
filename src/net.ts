@@ -77,6 +77,9 @@ conn
     tables.myLobbyMembers,
     tables.myGame,
     tables.myGamePlayers,
+    tables.myGameBoxes,
+    tables.myGameBombs,
+    tables.myGamePowerups,
     tables.activeGames,
   ]);
 
@@ -85,6 +88,9 @@ for (const table of [
   conn.db.myLobbyMembers,
   conn.db.myGame,
   conn.db.myGamePlayers,
+  conn.db.myGameBoxes,
+  conn.db.myGameBombs,
+  conn.db.myGamePowerups,
   conn.db.activeGames,
 ]) {
   table.onInsert(emit);
@@ -93,6 +99,22 @@ for (const table of [
 conn.db.myLobbyMembers.onUpdate(emit);
 conn.db.myGamePlayers.onUpdate(emit);
 conn.db.activeGames.onUpdate(emit);
+conn.db.myGameBombs.onUpdate(emit);
+
+// ---------- server clock ----------
+
+// Bomb timers use server timestamps, but this machine's clock may be off by
+// seconds. Every server timestamp we receive happened before we received it,
+// so (server time - local time) at arrival is a lower bound on the offset;
+// keep the largest one seen. It ends up within about one network trip.
+let clockOffsetMicros = -Infinity;
+function observeServerTime(ts: { microsSinceUnixEpoch: bigint }) {
+  const offset = Number(ts.microsSinceUnixEpoch) - Date.now() * 1000;
+  if (offset > clockOffsetMicros) clockOffsetMicros = offset;
+}
+conn.db.myGame.onInsert((_ctx, g) => observeServerTime(g.startedAt));
+conn.db.myGameBombs.onInsert((_ctx, b) => observeServerTime(b.placedAt));
+conn.db.myGameBombs.onUpdate((_ctx, _old, b) => observeServerTime(b.kickedAt));
 
 // ---------- reading state ----------
 
@@ -131,6 +153,24 @@ export const net = {
 
   gamePlayers() {
     return [...conn.db.myGamePlayers.iter()];
+  },
+
+  boxes() {
+    return [...conn.db.myGameBoxes.iter()];
+  },
+
+  bombs() {
+    return [...conn.db.myGameBombs.iter()];
+  },
+
+  powerups() {
+    return [...conn.db.myGamePowerups.iter()];
+  },
+
+  /** Best guess of the server's current time, in microseconds since the epoch. */
+  serverNowMicros() {
+    const offset = Number.isFinite(clockOffsetMicros) ? clockOffsetMicros : 0;
+    return Date.now() * 1000 + offset;
   },
 
   activeGames() {
