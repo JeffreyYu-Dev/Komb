@@ -1,1 +1,152 @@
 @import "tailwindcss";
+
+/* Pixelify Sans, SIL Open Font License 1.1 (https://openfontlicense.org). */
+@font-face {
+  font-family: "Pixelify Sans";
+  src: url("/assets/fonts/pixelify-sans-latin.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Pixelify Sans";
+  src: url("/assets/fonts/pixelify-sans-latin-700.woff2") format("woff2");
+  font-weight: 700;
+  font-display: swap;
+}
+
+/* Colours from the pixel-art palette (tools/pixel-art/generate.py). */
+@theme {
+  --font-pixel: "Pixelify Sans", ui-monospace, monospace;
+  --color-ink: #1b1426;
+  --color-muted: #7a6448;
+  --color-parchment: #f4e6c8;
+  --color-parchment-light: #fff6e0;
+  --color-parchment-dark: #d7c29a;
+  --color-parchment-deep: #a88f68;
+  --color-leaf: #2c7a3b;
+  --color-berry: #a32a35;
+  --color-sun: #b5832a;
+  --color-sky: #3b7de0;
+}
+
+body {
+  background: var(--color-ink) url("/assets/pixel-art/ui/bg_pattern.png") repeat;
+  image-rendering: pixelated;
+}
+
+@layer components {
+  .pixelated {
+    image-rendering: pixelated;
+  }
+
+  /* Parchment card. The art is 72x72: 18px sides and top, 24px bottom. */
+  .px-panel {
+    border-style: solid;
+    border-width: 18px 18px 24px;
+    border-image: url("/assets/pixel-art/ui/panel.png") 18 18 24 fill / 18px
+      18px 24px stretch;
+    image-rendering: pixelated;
+  }
+
+  /* The same parchment art as a frame only (no fill): goes around the arena. */
+  .px-frame {
+    border-style: solid;
+    border-width: 18px 18px 24px;
+    border-image: url("/assets/pixel-art/ui/panel.png") 18 18 24 / 18px 18px
+      24px stretch;
+    image-rendering: pixelated;
+  }
+
+  /* Chunky button. The art is 192x54: 12px sides and top, a 15px bottom
+     that includes the depth edge. Pressing moves the label down with the
+     face. Text sits 3px above centre normally, 3px below when pressed. */
+  .px-btn {
+    --btn: url("/assets/pixel-art/ui/button_neutral_normal.png");
+    --btn-hover: url("/assets/pixel-art/ui/button_neutral_hover.png");
+    --btn-pressed: url("/assets/pixel-art/ui/button_neutral_pressed.png");
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+    border-style: solid;
+    border-width: 12px 12px 15px;
+    border-image: var(--btn) 12 12 15 fill / 12px 12px 15px stretch;
+    image-rendering: pixelated;
+    padding: 0 6px 6px;
+    min-height: 54px;
+    font-weight: 700;
+    font-size: 1.15rem;
+    line-height: 21px;
+    color: #fff8ec;
+    text-shadow:
+      2px 0 var(--color-ink),
+      -2px 0 var(--color-ink),
+      0 2px var(--color-ink),
+      0 -2px var(--color-ink),
+      2px 2px var(--color-ink),
+      -2px 2px var(--color-ink),
+      2px -2px var(--color-ink),
+      -2px -2px var(--color-ink);
+    cursor: pointer;
+    user-select: none;
+  }
+  .px-btn:hover:not(:disabled) {
+    border-image-source: var(--btn-hover);
+  }
+  .px-btn:active:not(:disabled) {
+    border-image-source: var(--btn-pressed);
+    padding: 6px 6px 0;
+  }
+  .px-btn:disabled {
+    border-image-source: url("/assets/pixel-art/ui/button_neutral_disabled.png");
+    color: #e8e4f0;
+    cursor: not-allowed;
+  }
+  .px-btn:focus-visible {
+    outline: 3px solid var(--color-sky);
+    outline-offset: 2px;
+  }
+  .px-btn-sm {
+    min-height: 46px;
+    font-size: 0.95rem;
+    line-height: 15px;
+  }
+  .px-btn img {
+    width: 20px;
+    height: 20px;
+    image-rendering: pixelated;
+  }
+  .px-btn-primary {
+    --btn: url("/assets/pixel-art/ui/button_primary_normal.png");
+    --btn-hover: url("/assets/pixel-art/ui/button_primary_hover.png");
+    --btn-pressed: url("/assets/pixel-art/ui/button_primary_pressed.png");
+  }
+  .px-btn-secondary {
+    --btn: url("/assets/pixel-art/ui/button_secondary_normal.png");
+    --btn-hover: url("/assets/pixel-art/ui/button_secondary_hover.png");
+    --btn-pressed: url("/assets/pixel-art/ui/button_secondary_pressed.png");
+  }
+  .px-btn-danger {
+    --btn: url("/assets/pixel-art/ui/button_danger_normal.png");
+    --btn-hover: url("/assets/pixel-art/ui/button_danger_hover.png");
+    --btn-pressed: url("/assets/pixel-art/ui/button_danger_pressed.png");
+  }
+
+  /* Text field: an inset well in the parchment. */
+  .px-input {
+    border: 3px solid var(--color-ink);
+    background: var(--color-parchment-light);
+    box-shadow: inset 0 3px 0 var(--color-parchment-dark);
+    color: var(--color-ink);
+    font-family: var(--font-pixel);
+    outline: none;
+  }
+  .px-input::placeholder {
+    color: var(--color-parchment-deep);
+  }
+  .px-input:focus {
+    box-shadow:
+      inset 0 3px 0 var(--color-parchment-dark),
+      0 0 0 3px var(--color-sky);
+  }
+}

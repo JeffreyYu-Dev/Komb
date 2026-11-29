@@ -1,4 +1,5 @@
 import Phaser from "phaser";
+import type { Identity } from "spacetimedb";
 import { SceneKeys, fadeIn, onResize, switchScene } from "./keys";
 import { net } from "../net";
 import Bomb from "../entities/Bomb";
@@ -22,16 +23,30 @@ import {
   solidWith,
   type IsSolid,
 } from "../shared/physics";
+import {
+  ART_BASE,
+  FEET_BELOW,
+  GroundTile,
+  PLAYER_ORIGIN_Y,
+  WallSide,
+  Tex,
+  createAnims,
+  playFx,
+  playerColor,
+  preloadArt,
+  wallTile,
+} from "./art";
+import { h } from "../ui/dom";
 
-const TILESET_KEY = "arena-tiles";
-// Tile colours, in Tile order (ground, wall, box). Squares for now.
-const TILE_COLORS = [0x2b2b2b, 0x6b6b6b, 0xa0622d];
-
-const POWERUP_STYLE: Record<number, { color: number; label: string }> = {
-  [PowerUp.BiggerRadius]: { color: 0xe74c3c, label: "R" },
-  [PowerUp.Speed]: { color: 0x2ecc71, label: "S" },
-  [PowerUp.MoreBombs]: { color: 0x9b59b6, label: "B" },
-};
+/** Which pickup / collect effects each power-up kind uses (by the stat it raises). */
+const POWERUP_FX = {
+  [PowerUp.BiggerRadius]: "radius",
+  [PowerUp.RollerSkates]: "speed",
+  [PowerUp.WaterBalloon]: "bombs",
+  [PowerUp.UltraBalloon]: "radius",
+  [PowerUp.IceSkates]: "speed",
+} as const;
+type PowerupFx = (typeof POWERUP_FX)[keyof typeof POWERUP_FX];
 
 const MOVE_SEND_MS = 50;
 const KICK_REACH = GAME.playerRadius + GAME.bombRadius + GAME.kickReach;
@@ -61,7 +76,15 @@ export class GameScene extends Phaser.Scene {
   private players = new Map<string, Player>();
   private me: Player | null = null;
   private bombs = new Map<bigint, Bomb>();
-  private powerups = new Map<bigint, Phaser.GameObjects.GameObject[]>();
+  private powerups = new Map<bigint, { sprite: Phaser.GameObjects.Sprite; kind: PowerupFx }>();
+  private ui: {
+    frame: HTMLElement;
+    sidebar: HTMLElement;
+    bar: HTMLElement;
+    players: HTMLElement;
+    count: HTMLElement;
+    stats: Record<"bombs" | "radius" | "speed", HTMLElement>;
+  } | null = null;
 
   // Boxes the server says are still standing ("col,row").
   private boxes = new Set<string>();
@@ -73,8 +96,14 @@ export class GameScene extends Phaser.Scene {
     super(SceneKeys.Game);
   }
 
+  preload() {
+    preloadArt(this);
+  }
+
   create() {
+    createAnims(this);
     fadeIn(this);
+    this.cameras.main.setBackgroundColor("#2e2340");
 
     // A scene instance is reused when a new game starts; reset its state.
     this.players.clear();
@@ -109,13 +138,11 @@ export class GameScene extends Phaser.Scene {
     this.kickZone.fillPath();
     this.kickZone.lineStyle(1, 0x74d9ff, 0.5);
     this.kickZone.strokePath();
+    this.createLayout();
 
-    // Fit the arena in the window.
-    onResize(this, (w, h) => {
-      const cam = this.cameras.main;
-      cam.setZoom(Phaser.Math.Clamp(Math.min(w / MAP_W, h / MAP_H) * 0.95, 0.4, 2));
-      cam.centerOn(MAP_W / 2, MAP_H / 2);
-    });
+    // Fit the arena into the space left of the sidebar and above the bar,
+    // and put the frame around it.
+    onResize(this, (w, h) => this.layout(w, h));
 
     // The server decides when the game is over (host ends it, or too few
     // players are left). When our my_game row goes away, return to the lobby.
@@ -129,12 +156,6 @@ export class GameScene extends Phaser.Scene {
     const off = net.onChange(onChange);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, off);
     onChange();
-
-    // Esc: the host ends the game for everyone. Other players stay in; there
-    // is no "leave game but stay in lobby" reducer yet.
-    this.input.keyboard!.on("keydown-ESC", () => {
-      if (net.isHost()) void net.call((c) => c.reducers.endGameEarly({}));
-    });
 
     // WASD to move, Space to drop a bomb, E to kick a bomb in front of you.
     this.keys = this.input.keyboard!.addKeys("W,A,S,D,E,SPACE") as Record<
@@ -152,26 +173,219 @@ export class GameScene extends Phaser.Scene {
   // ---------- map ----------
 
   private createTilemap() {
-    // Bake one square per tile type into a texture to use as the tileset.
-    if (!this.textures.exists(TILESET_KEY)) {
-      const g = this.add.graphics();
-      TILE_COLORS.forEach((color, i) => {
-        g.fillStyle(color);
-        g.fillRect(i * TILE, 0, TILE, TILE);
-        g.lineStyle(2, 0x000000, 0.25);
-        g.strokeRect(i * TILE + 1, 1, TILE - 2, TILE - 2);
-      });
-      g.generateTexture(TILESET_KEY, TILE * TILE_COLORS.length, TILE);
-      g.destroy();
-    }
-
-    // Boxes start hidden; syncBoxes() shows the ones the server has.
-    const data = MAP.map((row) =>
-      row.map((t) => (t === Tile.Box ? Tile.Ground : t)),
+    // tileset.png holds ground, wall, box in Tile order, then shaded and
+    // varied ground. Boxes start hidden; syncBoxes() shows the ones the
+    // server has.
+    const data = MAP.map((cells, row) =>
+      cells.map((t, col) => (t === Tile.Wall ? this.wallTileAt(col, row) : this.groundTile(col, row))),
     );
+    // Past the edges: the same grass, dimmed, with a line marking the bounds.
+    // (Nothing out there is playable: off-map counts as wall.)
+    const tex = this.textures.get(Tex.tileset);
+    if (!tex.has("ground-field")) tex.add("ground-field", 0, 0, 0, TILE, TILE);
+    this.add
+      .tileSprite(MAP_W / 2, MAP_H / 2, MAP_W * 5, MAP_H * 5, Tex.tileset, "ground-field")
+      .setTint(0x6c6a88)
+      .setDepth(-2);
+    this.add
+      .rectangle(MAP_W / 2, MAP_H / 2, MAP_W + 6, MAP_H + 6)
+      .setStrokeStyle(6, 0x1b1426, 0.85)
+      .setDepth(-1);
+
     const map = this.make.tilemap({ data, tileWidth: TILE, tileHeight: TILE });
-    const tileset = map.addTilesetImage(TILESET_KEY)!;
+    const tileset = map.addTilesetImage(Tex.tileset)!;
     this.layer = map.createLayer(0, tileset, 0, 0)!;
+  }
+
+  /**
+   * The ground frame for a cell: one of four grass variants, picked by
+   * position, shaded when a wall or crate stands on the tile above.
+   */
+  private groundTile(col: number, row: number) {
+    const v = (col * 7 + row * 13) % 4;
+    const above = row > 0 && (MAP[row - 1][col] === Tile.Wall || this.boxes.has(boxKey(col, row - 1)));
+    return above ? GroundTile.shaded(v) : GroundTile.plain(v);
+  }
+
+  /** The connected wall frame for a wall cell: joins every neighbouring wall. */
+  private wallTileAt(col: number, row: number) {
+    const wall = (c: number, r: number) =>
+      r >= 0 && c >= 0 && r < ROWS && c < COLS && MAP[r][c] === Tile.Wall;
+    let mask = 0;
+    if (wall(col, row - 1)) mask |= WallSide.N;
+    if (wall(col + 1, row)) mask |= WallSide.E;
+    if (wall(col, row + 1)) mask |= WallSide.S;
+    if (wall(col - 1, row)) mask |= WallSide.W;
+    return wallTile(mask);
+  }
+
+  // ---------- layout: framed arena, player sidebar, abilities bar ----------
+
+  private createLayout() {
+    const btn = (variant: string, iconName: string, label: string, onClick: () => void) =>
+      h(
+        "button",
+        { class: `px-btn px-btn-${variant} px-btn-sm flex-1`, on: { click: onClick } },
+        h("img", { src: `${ART_BASE}ui/icon_${iconName}.png`, alt: "" }),
+        label,
+      );
+    const stat = (kind: string, label: string, value?: HTMLElement) =>
+      h(
+        "div",
+        { class: "flex items-center gap-1.5" },
+        h("img", { src: `${ART_BASE}ui/hud_${kind}.png`, alt: label, class: "pixelated size-11" }),
+        value,
+      );
+    const val = () => h("span", { class: "min-w-4 text-2xl font-bold" });
+    const stats = { bombs: val(), radius: val(), speed: val() };
+
+    const frame = h("div", { class: "px-frame pointer-events-none absolute" });
+    const count = h("span", { class: "text-sm font-bold text-muted" });
+    const players = h("ul", { class: "-mx-3 divide-y-[3px] divide-parchment-dark border-y-[3px] border-parchment-dark" });
+
+    const exit = btn("danger", "exit", "Exit", async () => {
+      // Leave the match but stay in the lobby; the scene switches back to the
+      // lobby when the server drops our my_game row.
+      exit.disabled = true;
+      const err = await net.call((c) => c.reducers.leaveGame({}));
+      if (err) {
+        console.warn("leaveGame:", err);
+        exit.disabled = false;
+      }
+    });
+    const home = btn("secondary", "home", "Home", () => {
+      // Switch first: leaving the lobby also ends our game, which would
+      // otherwise send us to the lobby screen.
+      switchScene(this, SceneKeys.Menu);
+      void net.call((c) => c.reducers.leaveLobby({}));
+    });
+
+    const sidebar = h(
+      "aside",
+      { class: "px-panel pointer-events-auto absolute flex flex-col px-3 text-ink" },
+      h(
+        "div",
+        { class: "flex items-baseline justify-between pb-1" },
+        h("h2", { class: "text-2xl font-bold" }, "Players"),
+        count,
+      ),
+      players,
+      h("div", { class: "flex-1" }),
+      h("div", { class: "flex gap-2 pt-2" }, home, exit),
+    );
+
+    const bar = h(
+      "div",
+      { class: "px-panel pointer-events-auto absolute flex items-center gap-6 px-2 text-ink" },
+      h("span", { class: "text-lg font-bold text-muted uppercase" }, "Abilities"),
+      stat("bombs", "Bombs", stats.bombs),
+      stat("radius", "Blast reach", stats.radius),
+      stat("speed", "Speed", stats.speed),
+      stat("kick", "Kick"),
+    );
+
+    const root = h("div", { class: "absolute inset-0" }, frame, sidebar, bar);
+    document.getElementById("ui")!.append(root);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => root.remove());
+    this.ui = { frame, sidebar, bar, players, count, stats };
+  }
+
+  /**
+   * Lay the screen out with an 8px margin and 8px gaps: the framed arena at
+   * the top left, the player list on the right (260 to 340px wide), and a
+   * fixed-height abilities bar under the arena. The map is drawn as big as
+   * fits; any spare room inside the frame shows as dimmed grass past its
+   * edges.
+   */
+  private layout(w: number, h: number) {
+    const M = 8, GAP = 8, SIDE_MIN = 260, SIDE_MAX = 340, BAR_H = 88;
+    const F = { side: 18, top: 18, bottom: 24 }; // the frame's border
+    const frameH = h - 2 * M - GAP - BAR_H;
+    const innerH = frameH - F.top - F.bottom;
+    const zoom = Phaser.Math.Clamp(
+      Math.min((w - 2 * M - GAP - SIDE_MIN - 2 * F.side) / MAP_W, innerH / MAP_H),
+      0.25,
+      4,
+    );
+    const mapW = Math.round(MAP_W * zoom);
+    const sideW = Phaser.Math.Clamp(w - 2 * M - GAP - (mapW + 2 * F.side), SIDE_MIN, SIDE_MAX);
+    const colW = w - 2 * M - GAP - sideW; // the arena column: frame and bar
+
+    // The camera fills the frame's inside; the map sits in its middle.
+    const cam = this.cameras.main;
+    cam.setViewport(M + F.side, M + F.top, colW - 2 * F.side, innerH);
+    cam.setZoom(zoom);
+    cam.centerOn(MAP_W / 2, MAP_H / 2);
+
+    if (!this.ui) return;
+    const place = (el: HTMLElement, left: number, top: number, width: number, height: number) =>
+      Object.assign(el.style, { left: `${left}px`, top: `${top}px`, width: `${width}px`, height: `${height}px` });
+    place(this.ui.frame, M, M, colW, frameH);
+    place(this.ui.bar, M, M + frameH + GAP, colW, BAR_H);
+    place(this.ui.sidebar, M + colW + GAP, M, sideW, h - 2 * M);
+  }
+
+  /** Refresh the player list and your ability numbers. */
+  private updateLayout() {
+    if (!this.ui) return;
+    const members = net.members();
+    const rows = net.gamePlayers();
+    this.ui.count.textContent = `${rows.length} playing`;
+
+    const statIcon = (kind: string, value: number | string) =>
+      h(
+        "span",
+        { class: "flex items-center gap-0.5" },
+        h("img", { src: `${ART_BASE}ui/hud_${kind}.png`, alt: "", class: "pixelated size-[22px]" }),
+        String(value),
+      );
+    const speedLevel = (speed: number) => Math.round((speed - GAME.playerSpeed) / GAME.speedStep) + 1;
+
+    // in join order, so the list matches player colours
+    const order = (id: Identity) => {
+      const i = members.findIndex((m) => m.id.isEqual(id));
+      return i < 0 ? 99 : i;
+    };
+    this.ui.players.replaceChildren(
+      ...[...rows].sort((a, b) => order(a.id) - order(b.id)).map((row) => {
+        const m = members.find((mm) => mm.id.isEqual(row.id));
+        const isMe = net.isMe(row.id);
+        const color = playerColor(row.id, members);
+        return h(
+          "li",
+          { class: `flex items-center gap-2 px-3 py-1.5 ${isMe ? "bg-parchment-light" : ""}` },
+          h("img", {
+            src: `${ART_BASE}players/portrait_${color}.png`,
+            alt: color,
+            class: `pixelated size-14 shrink-0 ${m && !m.online ? "opacity-40 grayscale" : ""}`,
+          }),
+          h(
+            "div",
+            { class: "min-w-0 flex-1" },
+            h(
+              "div",
+              { class: "flex items-center gap-1 font-bold" },
+              h("span", { class: "truncate" }, m?.username ?? "Player"),
+              isMe && h("span", { class: "shrink-0 font-normal text-muted" }, "(you)"),
+              m?.isHost && h("img", { src: `${ART_BASE}ui/icon_crown.png`, alt: "Host", title: "Host", class: "pixelated size-5" }),
+            ),
+            h(
+              "div",
+              { class: "mt-0.5 flex gap-2.5 text-sm font-bold" },
+              statIcon("bombs", row.maxBombs),
+              statIcon("radius", row.bombPower),
+              statIcon("speed", speedLevel(row.speed)),
+            ),
+          ),
+        );
+      }),
+    );
+
+    if (this.me) {
+      this.ui.stats.bombs.textContent = String(this.me.getMaxBomb());
+      this.ui.stats.radius.textContent = String(this.me.getBombPower());
+      this.ui.stats.speed.textContent = String(speedLevel(this.me.getSpeed()));
+    }
   }
 
   // ---------- server state -> scene ----------
@@ -181,20 +395,29 @@ export class GameScene extends Phaser.Scene {
     this.syncPowerups();
     this.syncPlayers();
     this.syncBombs();
+    this.updateLayout();
   }
 
   private syncBoxes() {
     this.boxes = new Set(net.boxes().map((b) => boxKey(b.col, b.row)));
     this.isSolid = solidWith(this.boxes);
+    // Crates, and the shadows they cast on the tile below, follow the server.
     for (let row = 0; row < ROWS; row++) {
       for (let col = 0; col < COLS; col++) {
-        if (MAP[row][col] !== Tile.Box) continue;
-        const want = this.boxes.has(boxKey(col, row)) ? Tile.Box : Tile.Ground;
-        if (this.layer.getTileAt(col, row)?.index !== want) {
-          this.layer.putTileAt(want, col, row);
-        }
+        if (MAP[row][col] === Tile.Wall) continue;
+        const want = this.boxes.has(boxKey(col, row)) ? Tile.Box : this.groundTile(col, row);
+        const had = this.layer.getTileAt(col, row)?.index;
+        if (had === want) continue;
+        this.layer.putTileAt(want, col, row);
+        if (had === Tile.Box) this.breakBox(col, row);
       }
     }
+  }
+
+  /** Play the crate splintering where a box was just destroyed. */
+  private breakBox(col: number, row: number) {
+    const { x, y } = tileCenter(col, row);
+    playFx(this, "crate_break", x, y, { depth: 1.5 });
   }
 
   private syncPowerups() {
@@ -203,39 +426,45 @@ export class GameScene extends Phaser.Scene {
       seen.add(p.id);
       if (this.powerups.has(p.id)) continue;
       const { x, y } = tileCenter(p.col, p.row);
-      const style = POWERUP_STYLE[p.kind] ?? { color: 0xffffff, label: "?" };
-      const dot = this.add.circle(x, y, TILE * 0.3, style.color).setDepth(1);
-      const label = this.add
-        .text(x, y, style.label, {
-          fontFamily: "system-ui, sans-serif",
-          fontSize: "18px",
-          color: "#ffffff",
-        })
-        .setOrigin(0.5)
-        .setDepth(1);
-      this.powerups.set(p.id, [dot, label]);
+      const kind = POWERUP_FX[p.kind as keyof typeof POWERUP_FX] ?? "radius";
+      // Wait for the crate to finish splintering before the token appears.
+      const sprite = playFx(this, `pickup_${kind}`, x, y, { depth: 1, delay: 250 });
+      this.powerups.set(p.id, { sprite, kind });
     }
-    for (const [id, objs] of this.powerups) {
+    for (const [id, { sprite, kind }] of this.powerups) {
       if (seen.has(id)) continue;
-      objs.forEach((o) => o.destroy());
+      if (net.game()) playFx(this, `collect_${kind}`, sprite.x, sprite.y, { depth: 4 });
+      sprite.destroy();
       this.powerups.delete(id);
     }
   }
 
   private syncPlayers() {
     const seen = new Set<string>();
+    const members = net.members();
     for (const row of net.gamePlayers()) {
       const id = row.id.toHexString();
       const isMe = net.isMe(row.id);
       seen.add(id);
       let player = this.players.get(id);
       if (!player) {
+        const color = playerColor(row.id, members);
+        // Origin a little below centre so the body, not the feet, sits on
+        // the collision circle.
         const sprite = this.add
-          .rectangle(row.x, row.y, 30, 18, isMe ? 0x3498db : 0xe67e22)
-          .setDepth(2);
-        player = new Player(id, sprite);
+          .sprite(row.x, row.y, Tex.player(color), 0)
+          .setOrigin(0.5, PLAYER_ORIGIN_Y)
+          .setDepth(2)
+          .setAlpha(0);
+        player = new Player(id, sprite, color);
+        // Beam in: the player appears as the light lands.
+        playFx(this, `spawn_${color}`, row.x, row.y + FEET_BELOW, { depth: 3 });
+        this.tweens.add({ targets: sprite, alpha: 1, delay: 90, duration: 220 });
         this.players.set(id, player);
-        if (isMe) this.me = player;
+        if (isMe) {
+          this.me = player;
+          player.enableAim();
+        }
       }
       player.sync(row, isMe);
     }
@@ -286,7 +515,8 @@ export class GameScene extends Phaser.Scene {
   private findKickTarget() {
     if (!this.me) return null;
     // Facing (player -> cursor) picks which bombs can be kicked.
-    const { x, y, rotation: aimAngle } = this.me.getSprite();
+    const { x, y } = this.me.getSprite();
+    const aimAngle = this.me.getAimAngle();
     const faceX = Math.cos(aimAngle);
     const faceY = Math.sin(aimAngle);
     const now = net.serverNowMicros();
@@ -314,7 +544,7 @@ export class GameScene extends Phaser.Scene {
 
   private kickNearestBomb() {
     if (!this.me) return;
-    const aimAngle = this.me.getSprite().rotation;
+    const aimAngle = this.me.getAimAngle();
     const target = this.findKickTarget();
     if (!target) {
       if (DEBUG_KICK) console.log("[kick] no bomb in your kick cone");
@@ -352,7 +582,8 @@ export class GameScene extends Phaser.Scene {
       this.debugText.setText("");
       return;
     }
-    const { x, y, rotation: aimAngle } = this.me.getSprite();
+    const { x, y } = this.me.getSprite();
+    const aimAngle = this.me.getAimAngle();
     const deg = (a: number) => Math.round((a * 180) / Math.PI);
 
     // Yellow: facing.
@@ -414,17 +645,21 @@ export class GameScene extends Phaser.Scene {
     const r = GAME.playerRadius;
 
     // One axis at a time, so you slide along walls instead of sticking.
+    const before = { x: sprite.x, y: sprite.y };
     const nx = sprite.x + dir.x * step;
     if (dir.x && circleFits(nx, sprite.y, r, this.isSolid)) sprite.x = nx;
     const ny = sprite.y + dir.y * step;
     if (dir.y && circleFits(sprite.x, ny, r, this.isSolid)) sprite.y = ny;
 
-    // Face the mouse.
+    // Face the mouse (the walk cycle plays whichever way we face).
     const pointer = this.input.activePointer;
     pointer.updateWorldPoint(this.cameras.main);
-    const aimX = pointer.worldX - sprite.x;
-    const aimY = pointer.worldY - sprite.y;
-    if (aimX || aimY) sprite.setRotation(Math.atan2(aimY, aimX));
+    this.me!.aimAt(
+      Phaser.Math.Angle.Between(sprite.x, sprite.y, pointer.worldX, pointer.worldY),
+    );
+    if (sprite.x !== before.x || sprite.y !== before.y) {
+      this.me!.stepped(this.time.now);
+    }
 
     // Send the current position before a kick so the server checks from there.
     const now = this.time.now;
@@ -436,13 +671,13 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
-  update(_time: number, delta: number) {
+  update(time: number, delta: number) {
     this.kickZone.setVisible(this.me !== null);
     if (this.me) {
       const kicking = Phaser.Input.Keyboard.JustDown(this.keys.E);
       this.moveMe(delta, kicking);
-      const { x, y, rotation } = this.me.getSprite();
-      this.kickZone.setPosition(x, y).setRotation(rotation);
+      const { x, y } = this.me.getSprite();
+      this.kickZone.setPosition(x, y).setRotation(this.me.getAimAngle());
       if (Phaser.Input.Keyboard.JustDown(this.keys.SPACE)) {
         void net.call((c) => c.reducers.placeBomb({}));
       }
@@ -451,6 +686,8 @@ export class GameScene extends Phaser.Scene {
       }
     }
     if (DEBUG_KICK) this.drawKickDebug();
+
+    for (const player of this.players.values()) player.update(time);
 
     const now = net.serverNowMicros();
     for (const bomb of this.bombs.values()) {

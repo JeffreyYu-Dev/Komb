@@ -1,5 +1,6 @@
 import Phaser from "phaser";
-import { colors, fonts, screen } from "../config";
+import { screen } from "../config";
+import { FONT, INK, Tex, type ButtonVariant } from "./art";
 
 // Scene keys in one place, so a typo is a compile error instead of a blank screen.
 export const SceneKeys = {
@@ -52,27 +53,46 @@ export function onResize(
   );
 }
 
-// A simple clickable text button.
+// A chunky pixel-art button: a 9-slice sprite with the label drawn on top.
+// The art has a 2px "depth" edge; pressing pushes the face (and label) down.
 export function addButton(
   scene: Phaser.Scene,
   x: number,
   y: number,
   label: string,
   onClick: () => void,
+  variant: ButtonVariant = "primary",
 ) {
-  const btn = scene.add
-    .text(x, y, label, {
-      fontFamily: fonts.family,
-      fontSize: fonts.button,
-      color: colors.text,
-      backgroundColor: colors.button,
-      padding: { x: 20, y: 10 },
+  const width = Math.max(240, label.length * 22 + 72);
+  const height = 66;
+  // Slice sizes match the art: 12px sides and top, 15px bottom (depth edge).
+  const bg = scene.add.nineslice(0, 0, Tex.button(variant, "normal"), undefined, width, height, 12, 12, 12, 15);
+  const text = scene.add
+    .text(0, 0, label, {
+      fontFamily: FONT,
+      fontStyle: "bold",
+      fontSize: "30px",
+      color: "#fff8ec",
+      stroke: INK,
+      strokeThickness: 6,
     })
-    .setOrigin(0.5)
-    .setInteractive({ useHandCursor: true });
+    .setOrigin(0.5);
+  const btn = scene.add.container(x, y, [bg, text]).setSize(width, height);
+  btn.setInteractive({ useHandCursor: true });
 
-  btn.on("pointerover", () => btn.setBackgroundColor(colors.buttonHover));
-  btn.on("pointerout", () => btn.setBackgroundColor(colors.button));
-  btn.on("pointerup", onClick);
+  // Face centre of the art: 3px above the middle normally, 3px below pressed.
+  const show = (state: "normal" | "hover" | "pressed") => {
+    bg.setTexture(Tex.button(variant, state));
+    bg.setSlices(width, height, 12, 12, 12, 15);
+    text.setY(state === "pressed" ? 4 : -4);
+  };
+  show("normal");
+  btn.on("pointerover", () => show("hover"));
+  btn.on("pointerout", () => show("normal"));
+  btn.on("pointerdown", () => show("pressed"));
+  btn.on("pointerup", () => {
+    show("hover");
+    onClick();
+  });
   return btn;
 }
