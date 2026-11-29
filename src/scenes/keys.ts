@@ -1,4 +1,5 @@
 import Phaser from "phaser";
+import { colors, fonts, screen } from "../config";
 
 // Scene keys in one place, so a typo is a compile error instead of a blank screen.
 export const SceneKeys = {
@@ -8,8 +9,6 @@ export const SceneKeys = {
 } as const;
 
 export type SceneKey = (typeof SceneKeys)[keyof typeof SceneKeys];
-
-export const FADE_MS = 250;
 
 // Scenes currently fading out to another scene.
 const leaving = new WeakSet<Phaser.Scene>();
@@ -26,7 +25,7 @@ export function switchScene(from: Phaser.Scene, to: SceneKey, data?: object) {
 
   from.input.enabled = false;
   // force = true: interrupt a fade-in that is still running.
-  from.cameras.main.fade(FADE_MS, 0, 0, 0, true);
+  from.cameras.main.fade(screen.fadeMs, 0, 0, 0, true);
   from.cameras.main.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () =>
     from.scene.start(to, data),
   );
@@ -34,7 +33,7 @@ export function switchScene(from: Phaser.Scene, to: SceneKey, data?: object) {
 
 // Call at the top of create() so every scene fades in.
 export function fadeIn(scene: Phaser.Scene) {
-  scene.cameras.main.fadeIn(FADE_MS, 0, 0, 0);
+  scene.cameras.main.fadeIn(screen.fadeMs, 0, 0, 0);
 }
 
 // Run `layout(width, height)` now and again whenever the window is resized.
@@ -63,17 +62,17 @@ export function addButton(
 ) {
   const btn = scene.add
     .text(x, y, label, {
-      fontFamily: "system-ui, sans-serif",
-      fontSize: "28px",
-      color: "#ffffff",
-      backgroundColor: "#3498db",
+      fontFamily: fonts.family,
+      fontSize: fonts.button,
+      color: colors.text,
+      backgroundColor: colors.button,
       padding: { x: 20, y: 10 },
     })
     .setOrigin(0.5)
     .setInteractive({ useHandCursor: true });
 
-  btn.on("pointerover", () => btn.setBackgroundColor("#5dade2"));
-  btn.on("pointerout", () => btn.setBackgroundColor("#3498db"));
+  btn.on("pointerover", () => btn.setBackgroundColor(colors.buttonHover));
+  btn.on("pointerout", () => btn.setBackgroundColor(colors.button));
   btn.on("pointerup", onClick);
   return btn;
 }

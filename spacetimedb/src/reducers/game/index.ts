@@ -170,9 +170,8 @@ export const kickBomb = spacetimedb.reducer(
     if (!bomb || bomb.gameId !== gp.gameId) {
       throw new SenderError("Bomb not found");
     }
-    if (ctx.timestamp.microsSinceUnixEpoch >= bomb.explodeAt.microsSinceUnixEpoch) {
-      return; // about to explode, too late to kick
-    }
+    // About to explode: too late to kick.
+    if (micros(ctx.timestamp) >= micros(bomb.explodeAt)) return;
 
     // Where the bomb is right now.
     const pos = bombPosition(

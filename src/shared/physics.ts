@@ -81,7 +81,7 @@ export function bombPosition(
   return { x, y, dirX, dirY, speed: m.speed };
 }
 
-/** Is a circle of radius r at (x, y) clear of walls and boxes? (Player movement.) */
+/** Is a circle of radius r at (x, y) clear of walls and boxes? */
 export function circleFits(x: number, y: number, r: number, isSolid: IsSolid) {
   return !hitsSolid(x, y, r, isSolid);
 }
@@ -93,7 +93,7 @@ export interface Blast {
   boxes: [number, number][];
 }
 
-/** The cross-shaped blast of a bomb on (col, row) with `power` tiles of reach. */
+/** The cross-shaped blast of a bomb on (col, row), `power` tiles long. */
 export function blast(
   col: number,
   row: number,

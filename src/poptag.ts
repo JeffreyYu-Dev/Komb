@@ -5,10 +5,11 @@ import "./net";
 import { MenuScene } from "./scenes/MenuScene";
 import { LobbyScene } from "./scenes/LobbyScene";
 import { GameScene } from "./scenes/GameScene";
+import { screen } from "./config";
 
 const config: Phaser.Types.Core.GameConfig = {
   type: Phaser.AUTO,
-  backgroundColor: "#242424",
+  backgroundColor: screen.backgroundColor,
   parent: "game",
   scale: {
     // The canvas always matches the size of #game (the whole window) and

@@ -25,7 +25,7 @@ export function gameSolid(ctx: Ctx, gameId: bigint): IsSolid {
   return solidWith(boxes);
 }
 
-/** Microseconds since the Unix epoch, as a plain number (fine until year 2255). */
+/** Microseconds since the Unix epoch, as a plain number (fine until 2255). */
 export const micros = (ts: { microsSinceUnixEpoch: bigint }) =>
   Number(ts.microsSinceUnixEpoch);
 

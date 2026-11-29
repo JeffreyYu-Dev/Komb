@@ -1,33 +1,11 @@
 // One SpacetimeDB connection shared by every scene.
-//
-// Connects to the database from .env (VITE_SPACETIMEDB_HOST /
-// VITE_SPACETIMEDB_DB_NAME) by default. Override with URL params:
-//   ?local                      -> ws://localhost:3000, poptag
-//   ?host=ws://...&db=some-db   -> anything else
+// Which database it connects to is set in config.ts (`connection`).
 import type { Identity } from "spacetimedb";
 import { DbConnection, tables } from "./module_bindings";
-import { config } from "../spacetimedb/src/config";
+import { connection, lobby } from "./config";
 
-export const MIN_PLAYERS = config.min_players;
-export const MAX_PLAYERS = config.max_players;
-
-const params = new URLSearchParams(location.search);
-const LOCAL = params.has("local");
-const HOST =
-  params.get("host") ??
-  (LOCAL
-    ? "ws://localhost:3000"
-    : (import.meta.env.VITE_SPACETIMEDB_HOST ??
-      "https://maincloud.spacetimedb.com"));
-const DB =
-  params.get("db") ??
-  (LOCAL ? "poptag" : (import.meta.env.VITE_SPACETIMEDB_DB_NAME ?? "poptag"));
-
-// sessionStorage, not localStorage: each tab is its own player (handy for
-// testing with several tabs), but a refresh keeps the same identity, so you
-// land back in your lobby within the disconnect grace period.
-const TOKEN_KEY = `${HOST}/${DB}/auth_token`;
-const USERNAME_KEY = "poptag/username";
+export const MIN_PLAYERS = lobby.minPlayers;
+export const MAX_PLAYERS = lobby.maxPlayers;
 
 export type Status = "connecting" | "connected" | "reconnecting" | "offline";
 
@@ -43,12 +21,12 @@ function emit() {
 }
 
 const conn = DbConnection.builder()
-  .withUri(HOST)
-  .withDatabaseName(DB)
-  .withToken(sessionStorage.getItem(TOKEN_KEY) ?? undefined)
+  .withUri(connection.host)
+  .withDatabaseName(connection.db)
+  .withToken(sessionStorage.getItem(connection.tokenKey) ?? undefined)
   .withAutomaticReconnect()
   .onConnect((_c, id, token) => {
-    sessionStorage.setItem(TOKEN_KEY, token);
+    sessionStorage.setItem(connection.tokenKey, token);
     identity = id;
     status = "connected";
     emit();
@@ -167,7 +145,7 @@ export const net = {
     return [...conn.db.myGamePowerups.iter()];
   },
 
-  /** Best guess of the server's current time, in microseconds since the epoch. */
+  /** Best guess of the server's current time, in µs since the epoch. */
   serverNowMicros() {
     const offset = Number.isFinite(clockOffsetMicros) ? clockOffsetMicros : 0;
     return Date.now() * 1000 + offset;
@@ -203,9 +181,9 @@ export const net = {
   },
 
   get savedUsername() {
-    return localStorage.getItem(USERNAME_KEY) ?? "";
+    return localStorage.getItem(connection.usernameKey) ?? "";
   },
   set savedUsername(name: string) {
-    localStorage.setItem(USERNAME_KEY, name);
+    localStorage.setItem(connection.usernameKey, name);
   },
 };

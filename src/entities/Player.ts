@@ -1,5 +1,5 @@
 import Phaser from "phaser";
-import { GAME } from "../shared/map";
+import { STATS, player as style } from "../config";
 
 /** The fields of a my_game_players row the client uses. */
 export interface PlayerRow {
@@ -14,11 +14,11 @@ export interface PlayerRow {
 // server, which raises them when powerups are picked up.
 class Player {
   private id: string;
-  private speed: number = GAME.playerSpeed;
-  private maxBombs: number = GAME.maxBombs;
-  private bombPower: number = GAME.bombPower;
+  private speed = STATS.speed.base;
+  private maxBombs = STATS.maxBombs.base;
+  private bombPower = STATS.bombPower.base;
   private sprite: Phaser.GameObjects.Rectangle;
-  private isAlive: boolean = true;
+  private isAlive = true;
 
   constructor(id: string, sprite: Phaser.GameObjects.Rectangle) {
     this.id = id;
@@ -64,8 +64,8 @@ class Player {
       targets: this.sprite,
       alpha: 0.2,
       yoyo: true,
-      repeat: 3,
-      duration: 80,
+      repeat: style.hitFlashes,
+      duration: style.hitFlashMs,
     });
   }
 

@@ -1,5 +1,6 @@
 import Phaser from "phaser";
-import { GAME, TILE, toTile } from "../shared/map";
+import { GAME, TILE, tileCenter, toTile } from "../shared/map";
+import { bomb as style, colors } from "../config";
 import {
   blast,
   bombPosition,
@@ -36,7 +37,7 @@ class Bomb {
   constructor(scene: Phaser.Scene, row: BombRow) {
     this.row = row;
     this.sprite = scene.add
-      .circle(row.x, row.y, GAME.bombRadius, 0xffffff)
+      .circle(row.x, row.y, GAME.bombRadius, colors.bomb)
       .setDepth(2);
   }
 
@@ -82,10 +83,9 @@ class Bomb {
     this.sprite.setPosition(x, y);
 
     const left = micros(this.row.explodeAt) - nowMicros;
-    const blinkMs = left < 1_000_000 ? 100 : 250;
-    this.sprite.setFillStyle(
-      Math.floor(left / 1000 / blinkMs) % 2 ? 0xffffff : 0xffaaaa,
-    );
+    const blinkMs = left < 1_000_000 ? style.blinkFastMs : style.blinkMs;
+    const on = Math.floor(left / 1000 / blinkMs) % 2;
+    this.sprite.setFillStyle(on ? colors.bomb : colors.bombBlink);
     return left <= 0;
   }
 
@@ -101,20 +101,16 @@ class Bomb {
     const { x, y } = this.position(micros(this.row.explodeAt), isSolid);
     const result = blast(toTile(x), toTile(y), this.row.power, hasBox);
 
+    const size = TILE - style.fireInset;
     for (const [col, row] of result.cells) {
+      const { x: fx, y: fy } = tileCenter(col, row);
       const fire = scene.add
-        .rectangle(
-          col * TILE + TILE / 2,
-          row * TILE + TILE / 2,
-          TILE - 4,
-          TILE - 4,
-          0xff5522,
-        )
+        .rectangle(fx, fy, size, size, colors.fire)
         .setDepth(3);
       scene.tweens.add({
         targets: fire,
         alpha: 0,
-        duration: 500,
+        duration: style.fireFadeMs,
         onComplete: () => fire.destroy(),
       });
     }

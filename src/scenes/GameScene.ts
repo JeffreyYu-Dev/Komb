@@ -9,36 +9,31 @@ import {
   MAP,
   MAP_H,
   MAP_W,
-  PowerUp,
   ROWS,
   TILE,
   Tile,
   boxKey,
   tileCenter,
 } from "../shared/map";
+import { circleFits, solidWith, type IsSolid } from "../shared/physics";
 import {
-  circleFits,
-  solidWith,
-  type IsSolid,
-} from "../shared/physics";
+  colors,
+  controls,
+  fonts,
+  player as playerStyle,
+  powerups as powerupStyle,
+  screen,
+} from "../config";
 
+// Texture the tile squares are baked into (see createTilemap).
 const TILESET_KEY = "arena-tiles";
-// Tile colours, in Tile order (ground, wall, box). Squares for now.
-const TILE_COLORS = [0x2b2b2b, 0x6b6b6b, 0xa0622d];
 
-const POWERUP_STYLE: Record<number, { color: number; label: string }> = {
-  [PowerUp.BiggerRadius]: { color: 0xe74c3c, label: "R" },
-  [PowerUp.RollerSkates]: { color: 0x2ecc71, label: "S" },
-  [PowerUp.WaterBalloon]: { color: 0x3498db, label: "B" },
-  [PowerUp.UltraBalloon]: { color: 0xf1c40f, label: "R+" },
-  [PowerUp.IceSkates]: { color: 0x1abc9c, label: "S+" },
-};
-
-const MOVE_SEND_MS = 50;
+type Keys = Record<keyof typeof controls.keys, Phaser.Input.Keyboard.Key>;
+type TileLayer = Phaser.Tilemaps.TilemapLayer | Phaser.Tilemaps.TilemapGPULayer;
 
 export class GameScene extends Phaser.Scene {
-  private keys!: Record<string, Phaser.Input.Keyboard.Key>;
-  private layer!: Phaser.Tilemaps.TilemapLayer | Phaser.Tilemaps.TilemapGPULayer;
+  private keys!: Keys;
+  private layer!: TileLayer;
 
   private players = new Map<string, Player>();
   private me: Player | null = null;
@@ -72,7 +67,8 @@ export class GameScene extends Phaser.Scene {
     // Fit the arena in the window.
     onResize(this, (w, h) => {
       const cam = this.cameras.main;
-      cam.setZoom(Phaser.Math.Clamp(Math.min(w / MAP_W, h / MAP_H) * 0.95, 0.4, 2));
+      const fit = Math.min(w / MAP_W, h / MAP_H) * screen.arenaFill;
+      cam.setZoom(Phaser.Math.Clamp(fit, screen.minZoom, screen.maxZoom));
       cam.centerOn(MAP_W / 2, MAP_H / 2);
     });
 
@@ -95,11 +91,8 @@ export class GameScene extends Phaser.Scene {
       if (net.isHost()) void net.call((c) => c.reducers.endGameEarly({}));
     });
 
-    // WASD to move, Space to drop a bomb, E to kick the nearest bomb.
-    this.keys = this.input.keyboard!.addKeys("W,A,S,D,E,SPACE") as Record<
-      string,
-      Phaser.Input.Keyboard.Key
-    >;
+    // Move, drop a bomb, kick the nearest bomb (keys are in config.ts).
+    this.keys = this.input.keyboard!.addKeys(controls.keys) as Keys;
     // addKeys() captures these keys window-wide (preventDefault), and Phaser
     // does not release captures on shutdown, so without this you couldn't
     // type W/A/S/D or space into the lobby inputs after a game.
@@ -114,13 +107,13 @@ export class GameScene extends Phaser.Scene {
     // Bake one square per tile type into a texture to use as the tileset.
     if (!this.textures.exists(TILESET_KEY)) {
       const g = this.add.graphics();
-      TILE_COLORS.forEach((color, i) => {
+      colors.tiles.forEach((color, i) => {
         g.fillStyle(color);
         g.fillRect(i * TILE, 0, TILE, TILE);
-        g.lineStyle(2, 0x000000, 0.25);
+        g.lineStyle(2, colors.tileOutline, colors.tileOutlineAlpha);
         g.strokeRect(i * TILE + 1, 1, TILE - 2, TILE - 2);
       });
-      g.generateTexture(TILESET_KEY, TILE * TILE_COLORS.length, TILE);
+      g.generateTexture(TILESET_KEY, TILE * colors.tiles.length, TILE);
       g.destroy();
     }
 
@@ -162,13 +155,15 @@ export class GameScene extends Phaser.Scene {
       seen.add(p.id);
       if (this.powerups.has(p.id)) continue;
       const { x, y } = tileCenter(p.col, p.row);
-      const style = POWERUP_STYLE[p.kind] ?? { color: 0xffffff, label: "?" };
-      const dot = this.add.circle(x, y, TILE * 0.3, style.color).setDepth(1);
+      const style = powerupStyle.styles[p.kind] ?? powerupStyle.unknown;
+      const dot = this.add
+        .circle(x, y, TILE * powerupStyle.size, style.color)
+        .setDepth(1);
       const label = this.add
         .text(x, y, style.label, {
-          fontFamily: "system-ui, sans-serif",
-          fontSize: "18px",
-          color: "#ffffff",
+          fontFamily: fonts.family,
+          fontSize: fonts.powerupLabel,
+          color: colors.text,
         })
         .setOrigin(0.5)
         .setDepth(1);
@@ -189,8 +184,10 @@ export class GameScene extends Phaser.Scene {
       seen.add(id);
       let player = this.players.get(id);
       if (!player) {
+        const { width, height } = playerStyle;
+        const color = isMe ? colors.me : colors.otherPlayer;
         const sprite = this.add
-          .rectangle(row.x, row.y, 30, 18, isMe ? 0x3498db : 0xe67e22)
+          .rectangle(row.x, row.y, width, height, color)
           .setDepth(2);
         player = new Player(id, sprite);
         this.players.set(id, player);
@@ -258,19 +255,18 @@ export class GameScene extends Phaser.Scene {
     }
     if (!best) return;
     const bombId = best.id;
-    void net.call((c) =>
-      c.reducers.kickBomb({ bombId, power: GAME.kickSpeed }),
-    );
+    const power = GAME.kickSpeed;
+    void net.call((c) => c.reducers.kickBomb({ bombId, power }));
   }
 
   private moveMe(delta: number) {
     const sprite = this.me!.getSprite();
     let dx = 0;
     let dy = 0;
-    if (this.keys.W.isDown) dy -= 1;
-    if (this.keys.S.isDown) dy += 1;
-    if (this.keys.A.isDown) dx -= 1;
-    if (this.keys.D.isDown) dx += 1;
+    if (this.keys.up.isDown) dy -= 1;
+    if (this.keys.down.isDown) dy += 1;
+    if (this.keys.left.isDown) dx -= 1;
+    if (this.keys.right.isDown) dx += 1;
 
     const dir = new Phaser.Math.Vector2(dx, dy).normalize();
     const step = this.me!.getSpeed() * (delta / 1000);
@@ -285,14 +281,15 @@ export class GameScene extends Phaser.Scene {
     // Face the mouse.
     const pointer = this.input.activePointer;
     pointer.updateWorldPoint(this.cameras.main);
+    const { worldX, worldY } = pointer;
     sprite.setRotation(
-      Phaser.Math.Angle.Between(sprite.x, sprite.y, pointer.worldX, pointer.worldY),
+      Phaser.Math.Angle.Between(sprite.x, sprite.y, worldX, worldY),
     );
 
     // Tell the server where we are, a few times a second at most.
     const now = this.time.now;
     const moved = sprite.x !== this.lastSent.x || sprite.y !== this.lastSent.y;
-    if (moved && now - this.lastSent.at >= MOVE_SEND_MS) {
+    if (moved && now - this.lastSent.at >= controls.moveSendMs) {
       this.lastSent = { x: sprite.x, y: sprite.y, at: now };
       const { x, y } = sprite;
       void net.call((c) => c.reducers.movePlayer({ x, y }));
@@ -302,10 +299,10 @@ export class GameScene extends Phaser.Scene {
   update(_time: number, delta: number) {
     if (this.me) {
       this.moveMe(delta);
-      if (Phaser.Input.Keyboard.JustDown(this.keys.SPACE)) {
+      if (Phaser.Input.Keyboard.JustDown(this.keys.bomb)) {
         void net.call((c) => c.reducers.placeBomb({}));
       }
-      if (Phaser.Input.Keyboard.JustDown(this.keys.E)) {
+      if (Phaser.Input.Keyboard.JustDown(this.keys.kick)) {
         this.kickNearestBomb();
       }
     }

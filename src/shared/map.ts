@@ -60,7 +60,7 @@ export const GAME = {
 
   kickSpeed: 360, // px/s the client asks for
   maxKickSpeed: 600, // server clamps to this
-  /** Extra gap (px) between player and bomb edges that still counts as a kick. */
+  /** Extra gap (px) between player and bomb that still counts as a kick. */
   kickReach: 20,
 
   powerupDropChance: 0.35,
@@ -88,7 +88,13 @@ export interface PlayerStats {
 export type PlayerStat = keyof PlayerStats;
 
 /** Start value, how much one "add" raises it, and the cap. */
-export const STATS: Record<PlayerStat, { base: number; step: number; max: number }> = {
+export interface StatLimit {
+  base: number;
+  step: number;
+  max: number;
+}
+
+export const STATS: Record<PlayerStat, StatLimit> = {
   bombPower: { base: GAME.bombPower, step: 1, max: GAME.maxBombPower },
   speed: { base: GAME.playerSpeed, step: GAME.speedStep, max: GAME.maxSpeed },
   maxBombs: { base: GAME.maxBombs, step: 1, max: GAME.maxBombsCap },
@@ -103,12 +109,13 @@ export interface PowerUpDef {
   weight: number;
 }
 
+// prettier-ignore
 export const POWERUPS: Record<PowerUpKind, PowerUpDef> = {
-  [PowerUp.BiggerRadius]: { name: "Bigger Blast", stat: "bombPower", effect: "add", weight: 4 },
-  [PowerUp.RollerSkates]: { name: "Roller Skates", stat: "speed", effect: "add", weight: 4 },
-  [PowerUp.WaterBalloon]: { name: "Water Balloon", stat: "maxBombs", effect: "add", weight: 4 },
+  [PowerUp.BiggerRadius]: { name: "Bigger Blast",  stat: "bombPower", effect: "add", weight: 4 },
+  [PowerUp.RollerSkates]: { name: "Roller Skates", stat: "speed",     effect: "add", weight: 4 },
+  [PowerUp.WaterBalloon]: { name: "Water Balloon", stat: "maxBombs",  effect: "add", weight: 4 },
   [PowerUp.UltraBalloon]: { name: "Ultra Balloon", stat: "bombPower", effect: "max", weight: 1 },
-  [PowerUp.IceSkates]: { name: "Ice Skates", stat: "speed", effect: "max", weight: 1 },
+  [PowerUp.IceSkates]:    { name: "Ice Skates",    stat: "speed",     effect: "max", weight: 1 },
 };
 
 export const isPowerUp = (kind: number): kind is PowerUpKind =>
@@ -119,7 +126,8 @@ export function applyPowerUp<T extends PlayerStats>(stats: T, kind: number): T {
   if (!isPowerUp(kind)) return stats;
   const def = POWERUPS[kind];
   const { step, max } = STATS[def.stat];
-  const value = def.effect === "max" ? max : Math.min(stats[def.stat] + step, max);
+  const value =
+    def.effect === "max" ? max : Math.min(stats[def.stat] + step, max);
   return { ...stats, [def.stat]: value };
 }
 
@@ -144,5 +152,9 @@ export const toTile = (px: number) => Math.floor(px / TILE);
 
 export const boxKey = (col: number, row: number) => `${col},${row}`;
 
+const inBounds = (col: number, row: number) =>
+  col >= 0 && row >= 0 && col < COLS && row < ROWS;
+
+/** Outside the arena counts as wall. */
 export const isWall = (col: number, row: number) =>
-  col < 0 || row < 0 || col >= COLS || row >= ROWS || MAP[row][col] === Tile.Wall;
+  !inBounds(col, row) || MAP[row][col] === Tile.Wall;

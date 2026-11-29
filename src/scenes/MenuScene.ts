@@ -1,5 +1,6 @@
 import Phaser from "phaser";
 import { SceneKeys, addButton, fadeIn, onResize, switchScene } from "./keys";
+import { colors, fonts } from "../config";
 
 export class MenuScene extends Phaser.Scene {
   constructor() {
@@ -11,9 +12,9 @@ export class MenuScene extends Phaser.Scene {
 
     const title = this.add
       .text(0, 0, "PopTag", {
-        fontFamily: "system-ui, sans-serif",
-        fontSize: "64px",
-        color: "#ffffff",
+        fontFamily: fonts.family,
+        fontSize: fonts.title,
+        color: colors.text,
       })
       .setOrigin(0.5);
 
