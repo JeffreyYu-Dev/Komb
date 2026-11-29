@@ -54,62 +54,60 @@ const gamePlayer = table(
     gameId: t.u64().index("btree"),
     x: t.f32(),
     y: t.f32(),
-    // Stats raised by powerups (see GAME in shared/map.ts for start values)
-    // (defaults let the module republish over existing game_player rows)
-    speed: t.f32().default(180),
-    bombPower: t.u8().default(2),
-    maxBombs: t.u8().default(1),
   },
 );
 
-// Breakable boxes still standing. Filled from MAP when a game starts; the
-// server removes them when a bomb's blast reaches them.
-const gameBox = table(
-  { name: "game_box" },
+// ---------- Items ----------
+
+// An item lying on the map, waiting to be picked up.
+const mapItem = table(
+  { name: "map_item" },
   {
     id: t.u64().primaryKey().autoInc(),
     gameId: t.u64().index("btree"),
-    col: t.u8(),
-    row: t.u8(),
+    // key of ITEM_TYPES in src/config.ts
+    itemType: t.string(),
+    quantity: t.u32(),
+    x: t.f32(),
+    y: t.f32(),
   },
 );
 
-// Every bomb that has not exploded yet. A row is written when the bomb is
-// placed and again each time it is kicked; clients replay its path with
-// bombPosition() in shared/physics.ts and draw the blast themselves at
-// explodeAt. The row is also the explosion timer: explodeBomb runs at
-// scheduledAt (= explodeAt) to break boxes, and SpacetimeDB then deletes it.
-export const gameBomb = table(
-  { name: "game_bomb" },
+// One filled inventory slot. A player has at most
+// itemConfig.inventory_slots rows; empty slots have no row.
+const playerItem = table(
   {
-    scheduledId: t.u64().primaryKey().autoInc(),
-    scheduledAt: t.scheduleAt(),
-    gameId: t.u64().index("btree"),
-    owner: t.identity(),
-    /** Blast reach in tiles. */
-    power: t.u8(),
-    placedAt: t.timestamp(),
-    explodeAt: t.timestamp(),
-    // Motion since the last kick (or since placement, with speed 0).
-    x: t.f64(),
-    y: t.f64(),
-    dirX: t.f64(),
-    dirY: t.f64(),
-    speed: t.f64(),
-    kickedAt: t.timestamp(),
+    name: "player_item",
+    indexes: [
+      {
+        accessor: "by_player_slot",
+        algorithm: "btree",
+        columns: ["playerId", "slot"],
+      },
+    ],
   },
-);
-
-// Powerups dropped by broken boxes, waiting to be picked up.
-const gamePowerup = table(
-  { name: "game_powerup" },
   {
     id: t.u64().primaryKey().autoInc(),
-    gameId: t.u64().index("btree"),
-    col: t.u8(),
-    row: t.u8(),
-    /** PowerUp in shared/map.ts */
-    kind: t.u8(),
+    // player from game_player table
+    playerId: t.identity(),
+    // 0 .. inventory_slots - 1
+    slot: t.u8(),
+    itemType: t.string(),
+    quantity: t.u32(),
+  },
+);
+
+// A player's current abilities for the game they're in. Kept apart from
+// game_player so position updates don't touch it. Limits are in STATS
+// in src/config.ts.
+const playerStats = table(
+  { name: "player_stats" },
+  {
+    // player from game_player table
+    id: t.identity().primaryKey(),
+    balloonCount: t.u8(),
+    blastRange: t.u8(),
+    speed: t.u8(),
   },
 );
 
@@ -142,9 +140,9 @@ const spacetimedb = schema({
   lobbyPlayer,
   game,
   gamePlayer,
-  gameBox,
-  gameBomb,
-  gamePowerup,
+  mapItem,
+  playerItem,
+  playerStats,
   activeConnection,
   disconnectTimer,
 });
