@@ -134,6 +134,19 @@ export class GameScene extends Phaser.Scene {
     const data = MAP.map((cells, row) =>
       cells.map((t, col) => (t === Tile.Wall ? this.wallTileAt(col, row) : this.groundTile(col, row))),
     );
+    // Past the edges: the same grass, dimmed, with a line marking the bounds.
+    // (Nothing out there is playable: off-map counts as wall.)
+    const tex = this.textures.get(Tex.tileset);
+    if (!tex.has("ground-field")) tex.add("ground-field", 0, 0, 0, TILE, TILE);
+    this.add
+      .tileSprite(MAP_W / 2, MAP_H / 2, MAP_W * 5, MAP_H * 5, Tex.tileset, "ground-field")
+      .setTint(0x6c6a88)
+      .setDepth(-2);
+    this.add
+      .rectangle(MAP_W / 2, MAP_H / 2, MAP_W + 6, MAP_H + 6)
+      .setStrokeStyle(6, 0x1b1426, 0.85)
+      .setDepth(-1);
+
     const map = this.make.tilemap({ data, tileWidth: TILE, tileHeight: TILE });
     const tileset = map.addTilesetImage(Tex.tileset)!;
     this.layer = map.createLayer(0, tileset, 0, 0)!;
@@ -233,33 +246,38 @@ export class GameScene extends Phaser.Scene {
   }
 
   /**
-   * Tile the window with no gaps: the framed arena as big as it can be at the
-   * top left, the player list taking the rest of the width, and the
-   * abilities bar taking the rest of the height under the arena.
+   * Lay the screen out with an 8px margin and 8px gaps: the framed arena at
+   * the top left, the player list on the right (260 to 340px wide), and a
+   * fixed-height abilities bar under the arena. The map is drawn as big as
+   * fits; any spare room inside the frame shows as dimmed grass past its
+   * edges.
    */
   private layout(w: number, h: number) {
-    // The frame's border (18px sides and top, 24px bottom) and the least
-    // room the sidebar and bar need.
-    const F = { side: 18, top: 18, bottom: 24 }, SIDE_MIN = 260, BAR_MIN = 84;
+    const M = 8, GAP = 8, SIDE_MIN = 260, SIDE_MAX = 340, BAR_H = 88;
+    const F = { side: 18, top: 18, bottom: 24 }; // the frame's border
+    const frameH = h - 2 * M - GAP - BAR_H;
+    const innerH = frameH - F.top - F.bottom;
     const zoom = Phaser.Math.Clamp(
-      Math.min((w - SIDE_MIN - 2 * F.side) / MAP_W, (h - BAR_MIN - F.top - F.bottom) / MAP_H),
+      Math.min((w - 2 * M - GAP - SIDE_MIN - 2 * F.side) / MAP_W, innerH / MAP_H),
       0.25,
       4,
     );
-    const vw = Math.round(MAP_W * zoom), vh = Math.round(MAP_H * zoom);
-    const arenaW = vw + 2 * F.side, arenaH = vh + F.top + F.bottom;
+    const mapW = Math.round(MAP_W * zoom);
+    const sideW = Phaser.Math.Clamp(w - 2 * M - GAP - (mapW + 2 * F.side), SIDE_MIN, SIDE_MAX);
+    const colW = w - 2 * M - GAP - sideW; // the arena column: frame and bar
 
+    // The camera fills the frame's inside; the map sits in its middle.
     const cam = this.cameras.main;
-    cam.setViewport(F.side, F.top, vw, vh);
+    cam.setViewport(M + F.side, M + F.top, colW - 2 * F.side, innerH);
     cam.setZoom(zoom);
     cam.centerOn(MAP_W / 2, MAP_H / 2);
 
     if (!this.ui) return;
     const place = (el: HTMLElement, left: number, top: number, width: number, height: number) =>
       Object.assign(el.style, { left: `${left}px`, top: `${top}px`, width: `${width}px`, height: `${height}px` });
-    place(this.ui.frame, 0, 0, arenaW, arenaH);
-    place(this.ui.sidebar, arenaW, 0, w - arenaW, h);
-    place(this.ui.bar, 0, arenaH, arenaW, h - arenaH);
+    place(this.ui.frame, M, M, colW, frameH);
+    place(this.ui.bar, M, M + frameH + GAP, colW, BAR_H);
+    place(this.ui.sidebar, M + colW + GAP, M, sideW, h - 2 * M);
   }
 
   /** Refresh the player list and your ability numbers. */
