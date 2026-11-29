@@ -197,7 +197,10 @@ export class GameScene extends Phaser.Scene {
           .setDepth(2);
         player = new Player(id, sprite, color);
         this.players.set(id, player);
-        if (isMe) this.me = player;
+        if (isMe) {
+          this.me = player;
+          player.enableAim();
+        }
       }
       player.sync(row, isMe);
     }
@@ -286,8 +289,12 @@ export class GameScene extends Phaser.Scene {
     const ny = sprite.y + dir.y * step;
     if (dir.y && circleFits(sprite.x, ny, r, this.isSolid)) sprite.y = ny;
 
-    // Face the way the keys point, and walk only if we actually moved.
-    this.me!.face(dx, dy);
+    // Face the mouse (the walk cycle plays whichever way we face).
+    const pointer = this.input.activePointer;
+    pointer.updateWorldPoint(this.cameras.main);
+    this.me!.aimAt(
+      Phaser.Math.Angle.Between(sprite.x, sprite.y, pointer.worldX, pointer.worldY),
+    );
     if (sprite.x !== before.x || sprite.y !== before.y) {
       this.me!.stepped(this.time.now);
     }

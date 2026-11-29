@@ -1,6 +1,13 @@
 import Phaser from "phaser";
 import { GAME } from "../shared/map";
-import { Anim, idleFrame, type Dir, type PlayerColor } from "../scenes/art";
+import {
+  Anim,
+  PLAYER_TINTS,
+  Tex,
+  idleFrame,
+  type Dir,
+  type PlayerColor,
+} from "../scenes/art";
 
 /** The fields of a my_game_players row the client uses. */
 export interface PlayerRow {
@@ -15,6 +22,9 @@ export interface PlayerRow {
 // Remote positions arrive every ~50ms, so this bridges the gaps between them.
 const WALK_GRACE_MS = 150;
 
+// How far the aim arrow sits from the player's centre, in px.
+const AIM_DISTANCE = 34;
+
 // A player in the arena. Stats (speed, bomb power, bomb count) come from the
 // server, which raises them when powerups are picked up.
 class Player {
@@ -26,6 +36,9 @@ class Player {
   private color: PlayerColor;
   private facing: Dir = "down";
   private lastStepAt = -Infinity;
+  // Only the local player aims (other players' cursors aren't sent).
+  private aimArrow: Phaser.GameObjects.Image | null = null;
+  private aimAngle = 0;
   private isAlive: boolean = true;
 
   constructor(id: string, sprite: Phaser.GameObjects.Sprite, color: PlayerColor) {
@@ -74,6 +87,21 @@ class Player {
     }
   }
 
+  /** Show an arrow pointing at the cursor. Call once, for the local player. */
+  enableAim() {
+    if (this.aimArrow) return;
+    this.aimArrow = this.sprite.scene.add
+      .image(this.sprite.x, this.sprite.y, Tex.aim)
+      .setTint(PLAYER_TINTS[this.color])
+      .setDepth(3);
+  }
+
+  /** Face and point the arrow at `angle` (radians, 0 = right, +y = down). */
+  aimAt(angle: number) {
+    this.aimAngle = angle;
+    this.face(Math.cos(angle), Math.sin(angle));
+  }
+
   /** Turn toward a direction (the larger axis wins). */
   face(dx: number, dy: number) {
     if (!dx && !dy) return;
@@ -101,6 +129,16 @@ class Player {
       this.sprite.setFrame(idleFrame(this.facing));
     }
     this.sprite.setDepth(2 + this.sprite.y / 10_000);
+
+    if (this.aimArrow) {
+      this.aimArrow
+        .setPosition(
+          this.sprite.x + Math.cos(this.aimAngle) * AIM_DISTANCE,
+          this.sprite.y + Math.sin(this.aimAngle) * AIM_DISTANCE,
+        )
+        .setRotation(this.aimAngle)
+        .setAlpha(this.sprite.alpha);
+    }
   }
 
   /** Caught in a blast. There is no death yet: just flash. */
@@ -116,6 +154,7 @@ class Player {
   }
 
   destroy() {
+    this.aimArrow?.destroy();
     this.sprite.destroy();
   }
 }
