@@ -28,8 +28,10 @@ const TILE_COLORS = [0x2b2b2b, 0x6b6b6b, 0xa0622d];
 
 const POWERUP_STYLE: Record<number, { color: number; label: string }> = {
   [PowerUp.BiggerRadius]: { color: 0xe74c3c, label: "R" },
-  [PowerUp.Speed]: { color: 0x2ecc71, label: "S" },
-  [PowerUp.MoreBombs]: { color: 0x9b59b6, label: "B" },
+  [PowerUp.RollerSkates]: { color: 0x2ecc71, label: "S" },
+  [PowerUp.WaterBalloon]: { color: 0x3498db, label: "B" },
+  [PowerUp.UltraBalloon]: { color: 0xf1c40f, label: "R+" },
+  [PowerUp.IceSkates]: { color: 0x1abc9c, label: "S+" },
 };
 
 const MOVE_SEND_MS = 50;

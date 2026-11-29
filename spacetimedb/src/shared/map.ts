@@ -45,17 +45,10 @@ export const SPAWNS: readonly (readonly [number, number])[] = [
   [1, ROWS - 2],
 ];
 
-export const PowerUp = {
-  BiggerRadius: 1,
-  Speed: 2,
-  MoreBombs: 3,
-} as const;
-export type PowerUpKind = (typeof PowerUp)[keyof typeof PowerUp];
-
 export const GAME = {
   playerRadius: 16,
   playerSpeed: 180, // px/s at start
-  speedStep: 30, // px/s per Speed powerup
+  speedStep: 30, // px/s per Roller Skates
   maxSpeed: 330,
 
   bombRadius: 12, // the bomb's body, for bouncing
@@ -72,6 +65,75 @@ export const GAME = {
 
   powerupDropChance: 0.35,
 } as const;
+
+// ---------- Powerups ----------
+// Dropped by broken boxes; walking over one applies it straight away.
+// These were the inventory items (water balloon, skates...) before.
+
+export const PowerUp = {
+  BiggerRadius: 1, // +1 blast reach
+  RollerSkates: 2, // +1 speed step
+  WaterBalloon: 3, // +1 bomb at a time
+  UltraBalloon: 4, // blast reach to max
+  IceSkates: 5, // speed to max
+} as const;
+export type PowerUpKind = (typeof PowerUp)[keyof typeof PowerUp];
+
+/** The player stats powerups change (columns of game_player). */
+export interface PlayerStats {
+  bombPower: number;
+  speed: number;
+  maxBombs: number;
+}
+export type PlayerStat = keyof PlayerStats;
+
+/** Start value, how much one "add" raises it, and the cap. */
+export const STATS: Record<PlayerStat, { base: number; step: number; max: number }> = {
+  bombPower: { base: GAME.bombPower, step: 1, max: GAME.maxBombPower },
+  speed: { base: GAME.playerSpeed, step: GAME.speedStep, max: GAME.maxSpeed },
+  maxBombs: { base: GAME.maxBombs, step: 1, max: GAME.maxBombsCap },
+};
+
+export interface PowerUpDef {
+  name: string;
+  stat: PlayerStat;
+  /** "add": raise the stat by one step. "max": set it to its cap. */
+  effect: "add" | "max";
+  /** Relative chance of dropping, compared with the other kinds. */
+  weight: number;
+}
+
+export const POWERUPS: Record<PowerUpKind, PowerUpDef> = {
+  [PowerUp.BiggerRadius]: { name: "Bigger Blast", stat: "bombPower", effect: "add", weight: 4 },
+  [PowerUp.RollerSkates]: { name: "Roller Skates", stat: "speed", effect: "add", weight: 4 },
+  [PowerUp.WaterBalloon]: { name: "Water Balloon", stat: "maxBombs", effect: "add", weight: 4 },
+  [PowerUp.UltraBalloon]: { name: "Ultra Balloon", stat: "bombPower", effect: "max", weight: 1 },
+  [PowerUp.IceSkates]: { name: "Ice Skates", stat: "speed", effect: "max", weight: 1 },
+};
+
+export const isPowerUp = (kind: number): kind is PowerUpKind =>
+  Object.prototype.hasOwnProperty.call(POWERUPS, kind);
+
+/** Stats after picking up `kind`. Unknown kinds change nothing. */
+export function applyPowerUp<T extends PlayerStats>(stats: T, kind: number): T {
+  if (!isPowerUp(kind)) return stats;
+  const def = POWERUPS[kind];
+  const { step, max } = STATS[def.stat];
+  const value = def.effect === "max" ? max : Math.min(stats[def.stat] + step, max);
+  return { ...stats, [def.stat]: value };
+}
+
+/** Pick a kind by weight. `roll` is in [0, 1) (ctx.random() on the server). */
+export function pickPowerUp(roll: number): PowerUpKind {
+  const kinds = Object.keys(POWERUPS).map(Number) as PowerUpKind[];
+  const total = kinds.reduce((sum, k) => sum + POWERUPS[k].weight, 0);
+  let left = roll * total;
+  for (const k of kinds) {
+    left -= POWERUPS[k].weight;
+    if (left < 0) return k;
+  }
+  return kinds[kinds.length - 1];
+}
 
 export const tileCenter = (col: number, row: number) => ({
   x: col * TILE + TILE / 2,

@@ -7,11 +7,13 @@ import {
   COLS,
   GAME,
   MAP,
-  PowerUp,
   ROWS,
   SPAWNS,
+  STATS,
   Tile,
+  applyPowerUp,
   boxKey,
+  pickPowerUp,
   tileCenter,
   toTile,
 } from "@/shared/map";
@@ -70,9 +72,9 @@ export const startGame = spacetimedb.reducer((ctx) => {
       gameId: game.id,
       x,
       y,
-      speed: GAME.playerSpeed,
-      bombPower: GAME.bombPower,
-      maxBombs: GAME.maxBombs,
+      speed: STATS.speed.base,
+      bombPower: STATS.bombPower.base,
+      maxBombs: STATS.maxBombs.base,
     });
   });
 });
@@ -103,7 +105,7 @@ export const movePlayer = spacetimedb.reducer(
       throw new SenderError("You are not in a game");
     }
 
-    const next = {
+    let next = {
       ...gp,
       x: Math.min(Math.max(x, 0), WORLD_W),
       y: Math.min(Math.max(y, 0), WORLD_H),
@@ -114,13 +116,7 @@ export const movePlayer = spacetimedb.reducer(
     for (const p of [...ctx.db.gamePowerup.gameId.filter(gp.gameId)]) {
       if (p.col !== col || p.row !== row) continue;
       ctx.db.gamePowerup.id.delete(p.id);
-      if (p.kind === PowerUp.BiggerRadius) {
-        next.bombPower = Math.min(next.bombPower + 1, GAME.maxBombPower);
-      } else if (p.kind === PowerUp.Speed) {
-        next.speed = Math.min(next.speed + GAME.speedStep, GAME.maxSpeed);
-      } else if (p.kind === PowerUp.MoreBombs) {
-        next.maxBombs = Math.min(next.maxBombs + 1, GAME.maxBombsCap);
-      }
+      next = applyPowerUp(next, p.kind);
     }
 
     ctx.db.gamePlayer.id.update(next);
@@ -258,7 +254,7 @@ export const explodeBomb = spacetimedb.reducer(
           gameId: bomb.gameId,
           col,
           row,
-          kind: ctx.random.integerInRange(1, 3),
+          kind: pickPowerUp(ctx.random()),
         });
       }
     }
