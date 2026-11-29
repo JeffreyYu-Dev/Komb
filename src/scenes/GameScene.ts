@@ -57,6 +57,8 @@ export class GameScene extends Phaser.Scene {
   private powerups = new Map<bigint, { sprite: Phaser.GameObjects.Sprite; kind: PowerupFx }>();
   private ui: {
     frame: HTMLElement;
+    sidebar: HTMLElement;
+    bar: HTMLElement;
     players: HTMLElement;
     count: HTMLElement;
     stats: Record<"bombs" | "radius" | "speed", HTMLElement>;
@@ -169,21 +171,19 @@ export class GameScene extends Phaser.Scene {
         h("img", { src: `${ART_BASE}ui/icon_${iconName}.png`, alt: "" }),
         label,
       );
-    const stat = (kind: string, label: string, value: HTMLElement) =>
+    const stat = (kind: string, label: string, value?: HTMLElement) =>
       h(
         "div",
-        { class: "flex items-center gap-1.5", title: label },
+        { class: "flex items-center gap-1.5" },
         h("img", { src: `${ART_BASE}ui/hud_${kind}.png`, alt: label, class: "pixelated size-11" }),
         value,
       );
     const val = () => h("span", { class: "min-w-4 text-2xl font-bold" });
     const stats = { bombs: val(), radius: val(), speed: val() };
-    const kickKey = val();
-    kickKey.textContent = "E";
 
     const frame = h("div", { class: "px-frame pointer-events-none absolute" });
     const count = h("span", { class: "text-sm font-bold text-muted" });
-    const players = h("ul", { class: "space-y-2" });
+    const players = h("ul", { class: "-mx-3 divide-y-[3px] divide-parchment-dark border-y-[3px] border-parchment-dark" });
 
     const exit = btn("danger", "exit", "Exit", async () => {
       // Leave the match but stay in the lobby; the scene switches back to the
@@ -204,66 +204,62 @@ export class GameScene extends Phaser.Scene {
 
     const sidebar = h(
       "aside",
-      { class: "px-panel pointer-events-auto absolute top-3.5 right-3.5 bottom-3.5 flex w-[300px] flex-col px-2 py-1 text-ink" },
+      { class: "px-panel pointer-events-auto absolute flex flex-col px-3 text-ink" },
       h(
         "div",
-        { class: "mb-3 flex items-baseline justify-between border-b-[3px] border-parchment-dark pb-2" },
+        { class: "flex items-baseline justify-between pb-1" },
         h("h2", { class: "text-2xl font-bold" }, "Players"),
         count,
       ),
       players,
       h("div", { class: "flex-1" }),
-      h("div", { class: "flex gap-2 border-t-[3px] border-parchment-dark pt-3" }, home, exit),
+      h("div", { class: "flex gap-2 pt-2" }, home, exit),
     );
 
     const bar = h(
       "div",
-      { class: "px-panel pointer-events-auto absolute bottom-3.5 left-3.5 right-[328px] flex h-[96px] items-center gap-6 px-3 text-ink" },
+      { class: "px-panel pointer-events-auto absolute flex items-center gap-6 px-2 text-ink" },
       h("span", { class: "text-lg font-bold text-muted uppercase" }, "Abilities"),
-      stat("bombs", "Bombs you can place at once", stats.bombs),
+      stat("bombs", "Bombs", stats.bombs),
       stat("radius", "Blast reach", stats.radius),
       stat("speed", "Speed", stats.speed),
-      stat("kick", "Kick a bomb: E", kickKey),
-      h(
-        "p",
-        { class: "ml-auto text-right text-sm leading-snug text-muted" },
-        "WASD move · Mouse aim",
-        h("br", {}),
-        "Space bomb · E kick",
-      ),
+      stat("kick", "Kick"),
     );
 
     const root = h("div", { class: "absolute inset-0" }, frame, sidebar, bar);
     document.getElementById("ui")!.append(root);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => root.remove());
-    this.ui = { frame, players, count, stats };
+    this.ui = { frame, sidebar, bar, players, count, stats };
   }
 
-  /** Size the arena camera to fit the free space, and frame it. */
+  /**
+   * Tile the window with no gaps: the framed arena as big as it can be at the
+   * top left, the player list taking the rest of the width, and the
+   * abilities bar taking the rest of the height under the arena.
+   */
   private layout(w: number, h: number) {
-    // Space taken by the sidebar (300 + gaps), the bar (96 + gaps) and the
-    // frame's own border (18 sides and top, 24 bottom).
-    const GAP = 14, SIDEBAR = 300, BAR = 96, F = { side: 18, top: 18, bottom: 24 };
-    const availW = w - SIDEBAR - 3 * GAP - 2 * F.side;
-    const availH = h - BAR - 3 * GAP - F.top - F.bottom;
-    const zoom = Phaser.Math.Clamp(Math.min(availW / MAP_W, availH / MAP_H), 0.25, 3);
+    // The frame's border (18px sides and top, 24px bottom) and the least
+    // room the sidebar and bar need.
+    const F = { side: 18, top: 18, bottom: 24 }, SIDE_MIN = 260, BAR_MIN = 84;
+    const zoom = Phaser.Math.Clamp(
+      Math.min((w - SIDE_MIN - 2 * F.side) / MAP_W, (h - BAR_MIN - F.top - F.bottom) / MAP_H),
+      0.25,
+      4,
+    );
     const vw = Math.round(MAP_W * zoom), vh = Math.round(MAP_H * zoom);
-    const vx = Math.round(GAP + F.side + (availW - vw) / 2);
-    const vy = Math.round(GAP + F.top + (availH - vh) / 2);
+    const arenaW = vw + 2 * F.side, arenaH = vh + F.top + F.bottom;
 
     const cam = this.cameras.main;
-    cam.setViewport(vx, vy, vw, vh);
+    cam.setViewport(F.side, F.top, vw, vh);
     cam.setZoom(zoom);
     cam.centerOn(MAP_W / 2, MAP_H / 2);
 
-    if (this.ui) {
-      Object.assign(this.ui.frame.style, {
-        left: `${vx - F.side}px`,
-        top: `${vy - F.top}px`,
-        width: `${vw + 2 * F.side}px`,
-        height: `${vh + F.top + F.bottom}px`,
-      });
-    }
+    if (!this.ui) return;
+    const place = (el: HTMLElement, left: number, top: number, width: number, height: number) =>
+      Object.assign(el.style, { left: `${left}px`, top: `${top}px`, width: `${width}px`, height: `${height}px` });
+    place(this.ui.frame, 0, 0, arenaW, arenaH);
+    place(this.ui.sidebar, arenaW, 0, w - arenaW, h);
+    place(this.ui.bar, 0, arenaH, arenaW, h - arenaH);
   }
 
   /** Refresh the player list and your ability numbers. */
@@ -294,11 +290,7 @@ export class GameScene extends Phaser.Scene {
         const color = playerColor(row.id, members);
         return h(
           "li",
-          {
-            class: `flex items-center gap-2 border-[3px] border-ink px-1.5 py-1 shadow-[inset_0_-3px_0_var(--color-parchment-dark)] ${
-              isMe ? "bg-parchment-light" : "bg-parchment"
-            }`,
-          },
+          { class: `flex items-center gap-2 px-3 py-1.5 ${isMe ? "bg-parchment-light" : ""}` },
           h("img", {
             src: `${ART_BASE}players/portrait_${color}.png`,
             alt: color,
