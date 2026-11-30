@@ -91,6 +91,7 @@ export class GameScene extends Phaser.Scene {
     bar: HTMLElement;
     players: HTMLElement;
     count: HTMLElement;
+    out: HTMLElement;
     stats: Record<"bombs" | "radius" | "speed", HTMLElement>;
   } | null = null;
 
@@ -250,7 +251,14 @@ export class GameScene extends Phaser.Scene {
     const val = () => h("span", { class: "min-w-4 text-2xl font-bold" });
     const stats = { bombs: val(), radius: val(), speed: val() };
 
-    const frame = h("div", { class: "px-frame pointer-events-none absolute" });
+    // Shown over the arena once we're out of hearts.
+    const out = h(
+      "div",
+      { class: "px-panel absolute left-1/2 top-6 hidden -translate-x-1/2 px-5 py-2 text-center text-ink" },
+      h("div", { class: "text-2xl font-bold" }, "You're out!"),
+      h("div", { class: "text-sm font-bold text-muted" }, "Watching the rest of the match"),
+    );
+    const frame = h("div", { class: "px-frame pointer-events-none absolute" }, out);
     const count = h("span", { class: "text-sm font-bold text-muted" });
     const players = h("ul", { class: "-mx-3 divide-y-[3px] divide-parchment-dark border-y-[3px] border-parchment-dark" });
 
@@ -298,7 +306,7 @@ export class GameScene extends Phaser.Scene {
     const root = h("div", { class: "absolute inset-0" }, frame, sidebar, bar);
     document.getElementById("ui")!.append(root);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => root.remove());
-    this.ui = { frame, sidebar, bar, players, count, stats };
+    this.ui = { frame, sidebar, bar, players, count, out, stats };
   }
 
   /**
@@ -362,13 +370,14 @@ export class GameScene extends Phaser.Scene {
         const m = members.find((mm) => mm.id.isEqual(row.id));
         const isMe = net.isMe(row.id);
         const color = playerColor(row.id, members);
+        const out = row.health === 0;
         return h(
           "li",
           { class: `flex items-center gap-2 px-3 py-1.5 ${isMe ? "bg-parchment-light" : ""}` },
           h("img", {
             src: `${ART_BASE}players/portrait_${color}.png`,
             alt: color,
-            class: `pixelated size-14 shrink-0 ${m && !m.online ? "opacity-40 grayscale" : ""}`,
+            class: `pixelated size-14 shrink-0 ${(m && !m.online) || out ? "opacity-40 grayscale" : ""}`,
           }),
           h(
             "div",
@@ -378,6 +387,7 @@ export class GameScene extends Phaser.Scene {
               { class: "flex items-center gap-1 font-bold" },
               h("span", { class: "truncate" }, m?.username ?? "Player"),
               isMe && h("span", { class: "shrink-0 font-normal text-muted" }, "(you)"),
+              out && h("span", { class: "shrink-0 text-sm text-berry" }, "OUT"),
               m?.isHost && h("img", { src: `${ART_BASE}ui/icon_crown.png`, alt: "Host", title: "Host", class: "pixelated size-5" }),
             ),
             h(
@@ -385,13 +395,14 @@ export class GameScene extends Phaser.Scene {
               {
                 role: "img",
                 "aria-label": `${row.health} of ${GAME.maxHealth} hearts`,
-                class: "flex gap-1 text-base leading-none",
+                class: "flex gap-1",
               },
               ...Array.from({ length: GAME.maxHealth }, (_, i) =>
-                h("span", {
-                  "aria-hidden": "true",
-                  class: i < row.health ? "text-red-600" : "text-gray-500",
-                }, "♥"),
+                h("img", {
+                  src: `${ART_BASE}ui/heart_${i < row.health ? "full" : "empty"}.png`,
+                  alt: "",
+                  class: "pixelated h-4 w-[18px]",
+                }),
               ),
             ),
             h(
@@ -405,6 +416,9 @@ export class GameScene extends Phaser.Scene {
         );
       }),
     );
+
+    const myRow = rows.find((row) => net.isMe(row.id));
+    this.ui.out.classList.toggle("hidden", !myRow || myRow.health > 0);
 
     if (this.me) {
       this.ui.stats.bombs.textContent = String(this.me.getMaxBomb());
@@ -485,9 +499,12 @@ export class GameScene extends Phaser.Scene {
           .setDepth(2)
           .setAlpha(0);
         player = new Player(id, sprite, color);
-        // Beam in: the player appears as the light lands.
-        playFx(this, `spawn_${color}`, row.x, row.y + FEET_BELOW, { depth: 3 });
-        this.tweens.add({ targets: sprite, alpha: 1, delay: 90, duration: 220 });
+        // Beam in: the player appears as the light lands. (Not if they're
+        // already out, e.g. when we rejoin mid-match.)
+        if (row.health > 0) {
+          playFx(this, `spawn_${color}`, row.x, row.y + FEET_BELOW, { depth: 3 });
+          this.tweens.add({ targets: sprite, alpha: 1, delay: 90, duration: 220 });
+        }
         this.players.set(id, player);
         if (isMe) {
           this.me = player;

@@ -315,8 +315,9 @@ def eye(img, x, y):
     px(img, x, y, WHITE)
 
 
-def player_frame(color: str, direction: str, frame: str) -> Image.Image:
-    """frame: idle0 idle1 walk0 walk1 walk2 walk3."""
+def player_frame(color: str, direction: str, frame: str, dizzy: bool = False) -> Image.Image:
+    """frame: idle0 idle1 walk0 walk1 walk2 walk3. dizzy: X eyes and a wobbly
+    mouth (front view only), for a knocked-down player."""
     ramp = PLAYER_RAMPS[color]
     leaf = LEAF_GOLD if color == "green" else LEAF
     img = canvas(FW, FH)
@@ -413,7 +414,16 @@ def player_frame(color: str, direction: str, frame: str) -> Image.Image:
 
     # face
     ey = int(cy - 1)
-    if direction == "down":
+    if direction == "down" and dizzy:
+        for ex in (int(cx) - 5, int(cx) + 2):
+            for i in range(3):
+                px(img, ex + i, ey - 1 + i, INK)
+                px(img, ex + 2 - i, ey - 1 + i, INK)
+        rect(img, int(cx) - 7, ey + 2, 2, 1, CHEEK)
+        rect(img, int(cx) + 5, ey + 2, 2, 1, CHEEK)
+        for i, dy in enumerate((1, 0, 0, 1)):
+            px(img, int(cx) - 2 + i, ey + 3 + dy, INK)
+    elif direction == "down":
         eye(img, int(cx) - 4, ey - 1)
         eye(img, int(cx) + 2, ey - 1)
         rect(img, int(cx) - 6, ey + 2, 2, 1, CHEEK)

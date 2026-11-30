@@ -30,6 +30,7 @@ from PIL import Image, ImageDraw
 
 sys.path.insert(0, str(Path(__file__).parent))
 import game_art as ga  # noqa: E402
+import health_art as ha  # noqa: E402
 
 SCALE = 3  # UI art
 GAME_SCALE = 2  # in-game art: 24px native -> 48px tiles
@@ -330,6 +331,44 @@ def hud_icons(manifest: dict) -> None:
         manifest["files"][f"hud_{kind}"] = {"path": f"assets/pixel-art/ui/hud_{kind}.png"}
 
 
+def health_art(manifest: dict) -> None:
+    """Hearts, the dizzy pose and the heart-break and KO effects (health_art.py)."""
+    def rec(key, rel, **meta):
+        manifest["files"][key] = {"path": f"assets/pixel-art/{rel}", **meta}
+
+    for full in (True, False):
+        kind = "full" if full else "empty"
+        save(ha.heart(full), f"ui/heart_{kind}.png", GAME_SCALE)
+        rec(f"heart_{kind}", f"ui/heart_{kind}.png")
+        save(ha.pip(full), f"players/pip_{kind}.png", GAME_SCALE)
+        rec(f"pip_{kind}", f"players/pip_{kind}.png")
+    for name in PLAYER_COLORS:
+        save(ha.hurt_sheet(name), f"players/hurt_{name}.png", GAME_SCALE)
+        rec(
+            f"hurt_{name}", f"players/hurt_{name}.png",
+            frameWidth=ga.FW * GAME_SCALE, frameHeight=ga.FH * GAME_SCALE, frames=ha.HURT_FRAMES,
+        )
+
+    def fx(name, sheet, meta):
+        (OUT / "fx").mkdir(parents=True, exist_ok=True)
+        save(sheet, f"fx/{name}.png", GAME_SCALE)
+        fw, fh = meta["frameSize"]
+        manifest["fx"][name] = {
+            "path": f"assets/pixel-art/fx/{name}.png",
+            "frameWidth": fw * GAME_SCALE,
+            "frameHeight": fh * GAME_SCALE,
+            "frames": meta["frames"],
+            "fps": meta["fps"],
+            "loop": meta["loop"],
+            "originX": meta["pivot"][0] / fw,
+            "originY": meta["pivot"][1] / fh,
+        }
+
+    fx("heart_break", *ha.heart_break_sheet())
+    for name in PLAYER_COLORS:
+        fx(f"ko_{name}", *ha.ko_sheet(name))
+
+
 # ------------------------------------------------------------------- main ---
 
 
@@ -413,6 +452,7 @@ def main() -> None:
     else:
         print(f"no pixelfx checkout at {pixelfx}: keeping the effect sheets already here")
     hud_icons(manifest)
+    health_art(manifest)
 
     text = json.dumps(manifest, indent=2) + "\n"
     (OUT / "manifest.json").write_text(text)

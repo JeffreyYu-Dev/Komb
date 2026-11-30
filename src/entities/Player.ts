@@ -3,6 +3,7 @@ import type { Timestamp } from "spacetimedb";
 import { GAME, STATS } from "../config";
 import {
   Anim,
+  FEET_BELOW,
   PLAYER_TINTS,
   Tex,
   idleFrame,
@@ -34,6 +35,15 @@ const AIM_SPACING = 15;
 // The highest power setting, and so the most aim arrows shown: one per speed.
 const MAX_POWER_SETTING = GAME.kickSpeeds.length;
 
+// The heart pips shown over a player's head after a hit: how high above the
+// body's centre, and how far apart, in px.
+const PIPS_ABOVE = 40;
+const PIP_SPACING = 16;
+// Where a lost heart pops up and breaks, above the body's centre.
+const HEART_BREAK_ABOVE = 34;
+// How long an eliminated player reels before bursting into smoke, in ms.
+const KO_DELAY_MS = 550;
+
 // A player in the arena. Stats (speed, bomb power, bomb count) come from the
 // server, which raises them when powerups are picked up.
 class Player {
@@ -54,12 +64,24 @@ class Player {
   private aimAngle = 0;
   private health: number = GAME.maxHealth;
   private hitAtMicros = -Infinity;
+  // Hearts over the head, shown for a while after each hit.
+  private pips: Phaser.GameObjects.Image[] = [];
+  private synced = false;
+  // Out of the game: reeling, then gone from the board.
+  private eliminated = false;
 
   constructor(id: string, sprite: Phaser.GameObjects.Sprite, color: PlayerColor) {
     this.id = id;
     this.sprite = sprite;
     this.color = color;
     sprite.setFrame(idleFrame(this.facing));
+    for (let i = 0; i < GAME.maxHealth; i++) {
+      this.pips.push(sprite.scene.add.image(sprite.x, sprite.y, Tex.pip(true)).setDepth(4).setVisible(false));
+    }
+  }
+
+  isEliminated() {
+    return this.eliminated;
   }
 
   getId() {
@@ -106,13 +128,25 @@ class Player {
     this.speed = row.speed;
     this.maxBombs = row.maxBombs;
     this.bombPower = row.bombPower;
-    const tookDamage = row.health < this.health;
+    // The first sync only catches up (e.g. rejoining mid-game): no effects.
+    const tookDamage = this.synced && row.health < this.health;
+    const firstSync = !this.synced;
+    this.synced = true;
     this.health = row.health;
     this.hitAtMicros = row.hitAt ? Number(row.hitAt.microsSinceUnixEpoch) : -Infinity;
+    if (this.eliminated) return;
     if (tookDamage) {
+      const scene = this.sprite.scene;
       this.sprite.setPosition(row.x, row.y);
       this.lastStepAt = -Infinity;
-      playFx(this.sprite.scene, "hit", row.x, row.y - 6, { depth: 4 });
+      playFx(scene, "hit", row.x, row.y - 6, { depth: 4 });
+      playFx(scene, "heart_break", row.x, row.y - HEART_BREAK_ABOVE, { depth: 4.5 });
+      // Squash on impact.
+      scene.tweens.add({ targets: this.sprite, scaleX: 1.25, scaleY: 0.8, duration: 70, yoyo: true });
+    }
+    if (row.health === 0) {
+      this.eliminate(firstSync);
+      return;
     }
     if (isMe) return;
     const dx = row.x - this.sprite.x;
@@ -162,13 +196,48 @@ class Player {
     this.lastStepAt = now;
   }
 
-  /** Pick the walk or idle (breathing) loop and keep nearer players in front. */
+  /**
+   * Out of hearts: reel dizzily for a moment, then burst into smoke (the
+   * ghost floats away) and leave the board. `instantly` skips the show, for
+   * players who were already out when we first saw them.
+   */
+  private eliminate(instantly: boolean) {
+    this.eliminated = true;
+    for (const arrow of this.aimArrows) arrow.setVisible(false);
+    for (const pip of this.pips) pip.setVisible(false);
+    const sprite = this.sprite;
+    if (instantly) {
+      sprite.setVisible(false);
+      return;
+    }
+    const scene = sprite.scene;
+    sprite.clearTint().setTintMode(Phaser.TintModes.MULTIPLY).setAngle(0);
+    sprite.anims.play(Anim.hurt(this.color), true);
+    sprite.setDepth(2 + sprite.y / 10_000);
+    // Reel: a wobble that grows until the pop.
+    scene.tweens.add({
+      targets: sprite,
+      angle: { from: -6, to: 6 },
+      duration: 90,
+      yoyo: true,
+      repeat: Math.floor(KO_DELAY_MS / 180) - 1,
+    });
+    scene.time.delayedCall(KO_DELAY_MS, () => {
+      if (!sprite.active) return;
+      playFx(scene, `ko_${this.color}`, sprite.x, sprite.y + FEET_BELOW, { depth: 4 });
+      sprite.anims.stop();
+      sprite.setVisible(false);
+    });
+  }
+
+  /** Pick the walk, idle or dizzy loop and keep nearer players in front. */
   update(now: number, serverNow: number) {
+    if (this.eliminated) return;
     const canAct = this.canAct(serverNow);
     const elapsed = serverNow - this.hitAtMicros;
-    const flashing = canAct && elapsed < GAME.knockdownMicros + GAME.invincibilityMicros
+    const recovering = elapsed < GAME.knockdownMicros + GAME.invincibilityMicros;
+    const flashing = canAct && recovering
       && Math.floor((elapsed - GAME.knockdownMicros) / 90_000) % 2 === 0;
-    this.sprite.setAngle(canAct ? 0 : 90);
     if (flashing) {
       this.sprite.setTint(0xffffff).setTintMode(Phaser.TintModes.FILL);
     } else {
@@ -177,13 +246,18 @@ class Player {
 
     const walking = now - this.lastStepAt < WALK_GRACE_MS;
     const key = walking ? Anim.walk(this.color, this.facing) : Anim.idle(this.color, this.facing);
-    if (canAct) {
-      this.sprite.anims.play(key, true);
-    } else {
-      this.sprite.anims.stop();
-      this.sprite.setFrame(idleFrame(this.facing));
-    }
+    // Knocked down: dizzy, stars circling, until the knockdown wears off.
+    this.sprite.anims.play(canAct ? key : Anim.hurt(this.color), true);
     this.sprite.setDepth(2 + this.sprite.y / 10_000);
+
+    // Hearts left, over the head, while knocked down and invincible.
+    const left = this.sprite.x - ((GAME.maxHealth - 1) * PIP_SPACING) / 2;
+    this.pips.forEach((pip, i) => {
+      pip
+        .setVisible(recovering)
+        .setTexture(Tex.pip(i < this.health))
+        .setPosition(left + i * PIP_SPACING, this.sprite.y - PIPS_ABOVE);
+    });
 
     // One arrow per power level, in a line along the aim angle.
     const aimX = Math.cos(this.aimAngle);
@@ -203,6 +277,7 @@ class Player {
 
   destroy() {
     for (const arrow of this.aimArrows) arrow.destroy();
+    for (const pip of this.pips) pip.destroy();
     this.sprite.destroy();
   }
 }
