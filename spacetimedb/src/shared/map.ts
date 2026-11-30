@@ -8,8 +8,8 @@
 
 /** Size of one tile in pixels. */
 export const TILE = 48;
-export const COLS = 13;
-export const ROWS = 10;
+export const COLS = 15;
+export const ROWS = 13;
 export const MAP_W = COLS * TILE;
 export const MAP_H = ROWS * TILE;
 
@@ -19,22 +19,29 @@ export const Tile = {
   Box: 2, // breakable, may drop a powerup
 } as const;
 
-// 0 = ground, 1 = wall, 2 = box. Mirrored left/right and top/bottom so every
-// spawn corner gets the same layout. The 2x2 corners stay empty for spawning.
+// 0 = ground, 1 = wall, 2 = box. A winter arena: wall pairs on the left and
+// right edges, a pillar grid, and a scattered 5x5 mix of walls and boxes in
+// the middle (cols 5-9, rows 4-8). The outer ring is mirrored left/right and
+// top/bottom; the middle is point-symmetric (same after a half turn), so
+// every spawn corner still gets an equal layout. The corners stay open for
+// spawning.
 // There is no border wall: the client frames the arena, and everything off
 // the map counts as wall (see isWall), so players and bombs stop at the edge.
 // prettier-ignore
 export const MAP: readonly (readonly number[])[] = [
-  [0,0,2,2,2,2,2,2,2,2,2,0,0],
-  [0,1,2,1,2,1,2,1,2,1,2,1,0],
-  [2,2,2,2,2,0,0,0,2,2,2,2,2],
-  [2,1,2,1,0,1,2,1,0,1,2,1,2],
-  [2,2,0,2,2,2,2,2,2,2,0,2,2],
-  [2,2,0,2,2,2,2,2,2,2,0,2,2],
-  [2,1,2,1,0,1,2,1,0,1,2,1,2],
-  [2,2,2,2,2,0,0,0,2,2,2,2,2],
-  [0,1,2,1,2,1,2,1,2,1,2,1,0],
-  [0,0,2,2,2,2,2,2,2,2,2,0,0],
+  [0,0,2,2,2,0,2,1,2,0,2,2,2,0,0],
+  [0,1,2,1,2,1,2,2,2,1,2,1,2,1,0],
+  [2,2,2,2,0,2,2,0,2,2,0,2,2,2,2],
+  [1,1,2,1,2,1,0,1,0,1,2,1,2,1,1],
+  [2,2,0,2,2,2,1,2,2,0,2,2,0,2,2],
+  [0,1,2,1,2,2,2,0,1,2,2,1,2,1,0],
+  [2,2,2,0,2,1,2,2,2,1,2,0,2,2,2],
+  [0,1,2,1,2,2,1,0,2,2,2,1,2,1,0],
+  [2,2,0,2,2,0,2,2,1,2,2,2,0,2,2],
+  [1,1,2,1,2,1,0,1,0,1,2,1,2,1,1],
+  [2,2,2,2,0,2,2,0,2,2,0,2,2,2,2],
+  [0,1,2,1,2,1,2,2,2,1,2,1,2,1,0],
+  [0,0,2,2,2,0,2,1,2,0,2,2,2,0,0],
 ];
 
 /** Spawn tiles (col, row), one per player in join order. */
