@@ -309,6 +309,42 @@
     },
     "hud_kick": {
       "path": "assets/pixel-art/ui/hud_kick.png"
+    },
+    "heart_full": {
+      "path": "assets/pixel-art/ui/heart_full.png"
+    },
+    "pip_full": {
+      "path": "assets/pixel-art/players/pip_full.png"
+    },
+    "heart_empty": {
+      "path": "assets/pixel-art/ui/heart_empty.png"
+    },
+    "pip_empty": {
+      "path": "assets/pixel-art/players/pip_empty.png"
+    },
+    "hurt_red": {
+      "path": "assets/pixel-art/players/hurt_red.png",
+      "frameWidth": 48,
+      "frameHeight": 56,
+      "frames": 4
+    },
+    "hurt_blue": {
+      "path": "assets/pixel-art/players/hurt_blue.png",
+      "frameWidth": 48,
+      "frameHeight": 56,
+      "frames": 4
+    },
+    "hurt_green": {
+      "path": "assets/pixel-art/players/hurt_green.png",
+      "frameWidth": 48,
+      "frameHeight": 56,
+      "frames": 4
+    },
+    "hurt_yellow": {
+      "path": "assets/pixel-art/players/hurt_yellow.png",
+      "frameWidth": 48,
+      "frameHeight": 56,
+      "frames": 4
     }
   },
   "fx": {
@@ -521,6 +557,56 @@
       "loop": false,
       "originX": 0.5,
       "originY": 0.8
+    },
+    "heart_break": {
+      "path": "assets/pixel-art/fx/heart_break.png",
+      "frameWidth": 64,
+      "frameHeight": 60,
+      "frames": 12,
+      "fps": 16,
+      "loop": false,
+      "originX": 0.5,
+      "originY": 1.0
+    },
+    "ko_red": {
+      "path": "assets/pixel-art/fx/ko_red.png",
+      "frameWidth": 96,
+      "frameHeight": 128,
+      "frames": 18,
+      "fps": 14,
+      "loop": false,
+      "originX": 0.5,
+      "originY": 0.90625
+    },
+    "ko_blue": {
+      "path": "assets/pixel-art/fx/ko_blue.png",
+      "frameWidth": 96,
+      "frameHeight": 128,
+      "frames": 18,
+      "fps": 14,
+      "loop": false,
+      "originX": 0.5,
+      "originY": 0.90625
+    },
+    "ko_green": {
+      "path": "assets/pixel-art/fx/ko_green.png",
+      "frameWidth": 96,
+      "frameHeight": 128,
+      "frames": 18,
+      "fps": 14,
+      "loop": false,
+      "originX": 0.5,
+      "originY": 0.90625
+    },
+    "ko_yellow": {
+      "path": "assets/pixel-art/fx/ko_yellow.png",
+      "frameWidth": 96,
+      "frameHeight": 128,
+      "frames": 18,
+      "fps": 14,
+      "loop": false,
+      "originX": 0.5,
+      "originY": 0.90625
     }
   }
 }

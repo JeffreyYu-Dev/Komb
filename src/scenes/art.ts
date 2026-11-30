@@ -53,7 +53,10 @@ export const Tex = {
   tileset: "arena-tiles",
   background: "lobby-background",
   aim: "aim-arrow",
+  pip: (full: boolean) => (full ? "pip-full" : "pip-empty"),
   player: (c: PlayerColor) => `player-${c}`,
+  /** A knocked-down player: dizzy, stars circling. */
+  hurt: (c: PlayerColor) => `hurt-${c}`,
   fx: (name: FxName) => `fx-${name}`,
   button: (v: ButtonVariant, state: "normal" | "hover" | "pressed") =>
     `button-${v}-${state}`,
@@ -62,6 +65,7 @@ export const Tex = {
 export const Anim = {
   walk: (c: PlayerColor, d: Dir) => `${c}-walk-${d}`,
   idle: (c: PlayerColor, d: Dir) => `${c}-idle-${d}`,
+  hurt: (c: PlayerColor) => `${c}-hurt`,
   fx: (name: FxName) => `fx-${name}`,
 } as const;
 
@@ -94,9 +98,13 @@ export function preloadArt(scene: Phaser.Scene) {
   image(Tex.tileset, f.tileset.path);
   image(Tex.background, f.lobby_background.path);
   image(Tex.aim, f.aim.path);
+  image(Tex.pip(true), f.pip_full.path);
+  image(Tex.pip(false), f.pip_empty.path);
   for (const c of PLAYER_COLORS) {
     const p = f[`player_${c}`];
     sheet(Tex.player(c), p.path, p.frameWidth, p.frameHeight);
+    const hurt = f[`hurt_${c}`];
+    sheet(Tex.hurt(c), hurt.path, hurt.frameWidth, hurt.frameHeight);
   }
   for (const [name, fx] of Object.entries(manifest.fx)) {
     sheet(Tex.fx(name as FxName), fx.path, fx.frameWidth, fx.frameHeight);
@@ -121,6 +129,7 @@ export function createAnims(scene: Phaser.Scene) {
       make(Anim.idle(c, d), Tex.player(c), first, first + 1, 2.5, -1);
       make(Anim.walk(c, d), Tex.player(c), first + 2, first + 5, 10, -1);
     });
+    make(Anim.hurt(c), Tex.hurt(c), 0, manifest.files[`hurt_${c}`].frames - 1, 8, -1);
   }
   for (const [name, fx] of Object.entries(manifest.fx)) {
     const n = name as FxName;
