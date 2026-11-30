@@ -399,10 +399,13 @@ export class GameScene extends Phaser.Scene {
   // ---------- server state -> scene ----------
 
   private syncFromServer() {
+    // Bombs first: a bomb the server already exploded must be drawn against
+    // the boxes as they were before that blast, or its fire would run
+    // through the box it just broke and on to the one behind it.
+    this.syncBombs();
     this.syncBoxes();
     this.syncPowerups();
     this.syncPlayers();
-    this.syncBombs();
     this.updateLayout();
   }
 
