@@ -24,7 +24,7 @@ import {
   tileCenter,
 } from "../shared/map";
 import {
-  circleFits,
+  movePlayerCircle,
   isInKickCone,
   solidWith,
   type IsSolid,
@@ -660,12 +660,16 @@ export class GameScene extends Phaser.Scene {
     const step = this.me!.getSpeed() * (delta / 1000);
     const r = GAME.playerRadius;
 
-    // One axis at a time, so you slide along walls instead of sticking.
     const before = { x: sprite.x, y: sprite.y };
-    const nx = sprite.x + dir.x * step;
-    if (dir.x && circleFits(nx, sprite.y, r, this.isSolid)) sprite.x = nx;
-    const ny = sprite.y + dir.y * step;
-    if (dir.y && circleFits(sprite.x, ny, r, this.isSolid)) sprite.y = ny;
+    const next = movePlayerCircle(
+      sprite.x,
+      sprite.y,
+      dir.x * step,
+      dir.y * step,
+      r,
+      this.isSolid,
+    );
+    sprite.setPosition(next.x, next.y);
 
     // Face the mouse (the walk cycle plays whichever way we face).
     const pointer = this.input.activePointer;
