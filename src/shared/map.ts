@@ -67,7 +67,7 @@ export const GAME = {
 
   // px/s the client asks for at each power setting (keys 1, 2, 3). Keep
   // these at or below maxKickSpeed.
-  kickSpeeds: [360, 480, 600],
+  kickSpeeds: [160, 260, 360],
   maxKickSpeed: 600, // server clamps to this
   /** Extra gap (px) between player and bomb that still counts as a kick. */
   kickReach: 20,
