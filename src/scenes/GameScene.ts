@@ -341,7 +341,7 @@ export class GameScene extends Phaser.Scene {
     if (!this.ui) return;
     const members = net.members();
     const rows = net.gamePlayers();
-    this.ui.count.textContent = `${rows.length} playing`;
+    this.ui.count.textContent = `${rows.filter((row) => row.health > 0).length} playing`;
 
     const statIcon = (kind: string, value: number | string) =>
       h(
@@ -379,6 +379,20 @@ export class GameScene extends Phaser.Scene {
               h("span", { class: "truncate" }, m?.username ?? "Player"),
               isMe && h("span", { class: "shrink-0 font-normal text-muted" }, "(you)"),
               m?.isHost && h("img", { src: `${ART_BASE}ui/icon_crown.png`, alt: "Host", title: "Host", class: "pixelated size-5" }),
+            ),
+            h(
+              "div",
+              {
+                role: "img",
+                "aria-label": `${row.health} of ${GAME.maxHealth} hearts`,
+                class: "flex gap-1 text-base leading-none",
+              },
+              ...Array.from({ length: GAME.maxHealth }, (_, i) =>
+                h("span", {
+                  "aria-hidden": "true",
+                  class: i < row.health ? "text-red-600" : "text-gray-500",
+                }, "♥"),
+              ),
             ),
             h(
               "div",
@@ -511,18 +525,7 @@ export class GameScene extends Phaser.Scene {
   // ---------- gameplay ----------
 
   private explode(bomb: Bomb) {
-    const result = bomb.explode(this, this.isSolid, (c, r) =>
-      this.boxes.has(boxKey(c, r)),
-    );
-    if (!result || !this.me) return;
-
-    // The server breaks the boxes; we only check whether we got caught.
-    const sprite = this.me.getSprite();
-    const col = Math.floor(sprite.x / TILE);
-    const row = Math.floor(sprite.y / TILE);
-    if (result.cells.some(([c, r]) => c === col && r === row)) {
-      this.me.hit(this);
-    }
+    bomb.explode(this, this.isSolid, (c, r) => this.boxes.has(boxKey(c, r)));
   }
 
   /** The bomb E would kick right now: the nearest one in your kick cone. */
@@ -692,8 +695,9 @@ export class GameScene extends Phaser.Scene {
   }
 
   update(time: number, delta: number) {
-    this.kickZone.setVisible(this.me !== null);
-    if (this.me) {
+    const now = net.serverNowMicros();
+    this.kickZone.setVisible(this.me?.canAct(now) ?? false);
+    if (this.me?.canAct(now)) {
       const kicking = Phaser.Input.Keyboard.JustDown(this.keys.E);
       this.moveMe(delta, kicking);
       const { x, y } = this.me.getSprite();
@@ -712,9 +716,8 @@ export class GameScene extends Phaser.Scene {
     }
     if (DEBUG_KICK) this.drawKickDebug();
 
-    for (const player of this.players.values()) player.update(time);
+    for (const player of this.players.values()) player.update(time, now);
 
-    const now = net.serverNowMicros();
     for (const bomb of this.bombs.values()) {
       if (bomb.update(now, this.isSolid)) this.explode(bomb);
     }

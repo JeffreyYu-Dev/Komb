@@ -78,7 +78,6 @@ for (const table of [
 }
 conn.db.myLobbyMembers.onUpdate(emit);
 conn.db.myGame.onUpdate(emit); // someone won
-conn.db.myGamePlayers.onUpdate(emit);
 conn.db.activeGames.onUpdate(emit);
 conn.db.myGameBombs.onUpdate(emit);
 
@@ -96,6 +95,11 @@ function observeServerTime(ts: { microsSinceUnixEpoch: bigint }) {
 conn.db.myGame.onInsert((_ctx, g) => observeServerTime(g.startedAt));
 conn.db.myGameBombs.onInsert((_ctx, b) => observeServerTime(b.placedAt));
 conn.db.myGameBombs.onUpdate((_ctx, _old, b) => observeServerTime(b.kickedAt));
+
+conn.db.myGamePlayers.onUpdate((_ctx, prev, player) => {
+  if (player.health < prev.health && player.hitAt) observeServerTime(player.hitAt);
+  emit();
+});
 
 // ---------- reading state ----------
 

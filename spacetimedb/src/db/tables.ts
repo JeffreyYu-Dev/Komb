@@ -1,4 +1,5 @@
 import { schema, table, t } from "spacetimedb/server";
+import { GAME } from "@/shared/map";
 
 // All tables are private. Clients read their own lobby through the views in
 // src/views, so nobody can list other lobbies' codes or players.
@@ -81,6 +82,8 @@ const gamePlayer = table(
     speed: t.f32().default(180),
     bombPower: t.u8().default(2),
     maxBombs: t.u8().default(1),
+    health: t.u8().default(GAME.maxHealth),
+    hitAt: t.option(t.timestamp()).default(undefined),
   },
 );
 
