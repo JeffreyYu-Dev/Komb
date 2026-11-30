@@ -93,7 +93,8 @@ export const gameBomb = table(
     power: t.u8(),
     placedAt: t.timestamp(),
     explodeAt: t.timestamp(),
-    // Motion since the last kick (or since placement, with speed 0).
+    // Motion as of kickedAt: the last kick, placement (speed 0), or the last
+    // blast that broke boxes. `speed` is the speed then; friction lowers it.
     x: t.f64(),
     y: t.f64(),
     dirX: t.f64(),

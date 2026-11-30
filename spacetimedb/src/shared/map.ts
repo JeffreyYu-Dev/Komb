@@ -67,8 +67,9 @@ export const GAME = {
 
   // px/s the client asks for at each power setting (keys 1, 2, 3). Keep
   // these at or below maxKickSpeed.
-  kickSpeeds: [360, 480, 600],
+  kickSpeeds: [160, 260, 360],
   maxKickSpeed: 600, // server clamps to this
+  bombFriction: 120, // px/s a rolling bomb loses every second; 0 = none
   /** Extra gap (px) between player and bomb that still counts as a kick. */
   kickReach: 20,
   kickHalfAngle: (25 * Math.PI) / 180,

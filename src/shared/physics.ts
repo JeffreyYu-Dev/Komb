@@ -19,7 +19,7 @@ export interface BombMotion {
   y: number;
   dirX: number;
   dirY: number;
-  /** px/s; 0 = sitting still. Bombs never slow down. */
+  /** px/s; 0 = sitting still. Friction slows it as the bomb rolls. */
   speed: number;
 }
 
@@ -62,8 +62,9 @@ function hitsSolid(x: number, y: number, r: number, isSolid: IsSolid) {
 
 /**
  * Where a bomb is `elapsedMicros` after its last kick, bouncing off walls
- * and boxes. Also returns its direction then, so a new kick or a change in
- * the boxes can restart the path from there.
+ * and boxes and slowing down until it stops. Also returns its direction and
+ * speed then, so a new kick or a change in the boxes can restart the path
+ * from there.
  */
 export function bombPosition(
   m: BombMotion,
@@ -72,12 +73,14 @@ export function bombPosition(
 ): BombMotion {
   if (m.speed <= 0 || elapsedMicros <= 0) return { ...m };
 
-  let { x, y, dirX, dirY } = m;
+  let { x, y, dirX, dirY, speed } = m;
   const r = GAME.bombRadius;
-  const stepPx = m.speed / 120;
+  const frictionPerStep = GAME.bombFriction / 120;
   const steps = Math.floor(elapsedMicros / STEP_MICROS);
 
-  for (let i = 0; i < steps; i++) {
+  for (let i = 0; i < steps && speed > 0; i++) {
+    const stepPx = speed / 120;
+
     // Move one axis at a time; whichever axis runs into something flips.
     const nx = x + dirX * stepPx;
     if (hitsSolid(nx, y, r, isSolid)) dirX = -dirX;
@@ -86,8 +89,12 @@ export function bombPosition(
     const ny = y + dirY * stepPx;
     if (hitsSolid(x, ny, r, isSolid)) dirY = -dirY;
     else y = ny;
+
+    // Friction takes the same amount off every step. Bounces cost nothing.
+    speed = Math.max(0, speed - frictionPerStep);
   }
-  return { x, y, dirX, dirY, speed: m.speed };
+
+  return { x, y, dirX, dirY, speed };
 }
 
 /** Is a circle of radius r at (x, y) clear of walls and boxes? */

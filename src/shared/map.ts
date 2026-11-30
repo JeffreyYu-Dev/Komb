@@ -69,6 +69,7 @@ export const GAME = {
   // these at or below maxKickSpeed.
   kickSpeeds: [160, 260, 360],
   maxKickSpeed: 600, // server clamps to this
+  bombFriction: 120, // px/s a rolling bomb loses every second; 0 = none
   /** Extra gap (px) between player and bomb that still counts as a kick. */
   kickReach: 20,
   kickHalfAngle: (25 * Math.PI) / 180,
