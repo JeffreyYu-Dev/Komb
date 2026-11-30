@@ -55,6 +55,8 @@ const POWERUP_FX = {
 type PowerupFx = (typeof POWERUP_FX)[keyof typeof POWERUP_FX];
 
 const MOVE_SEND_MS = 50;
+/** Number keys for power settings 1, 2 and 3 (Phaser's key names). */
+const POWER_KEYS = ["ONE", "TWO", "THREE"] as const;
 const KICK_REACH = GAME.playerRadius + GAME.bombRadius + GAME.kickReach;
 
 // Kick debugging: draws the facing and kick directions and logs each kick.
@@ -165,8 +167,9 @@ export class GameScene extends Phaser.Scene {
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, off);
     onChange();
 
-    // WASD to move, Space to drop a bomb, E to kick a bomb in front of you.
-    this.keys = this.input.keyboard!.addKeys("W,A,S,D,E,SPACE") as Record<
+    // WASD to move, Space to drop a bomb, E to kick a bomb in front of you,
+    // 1-3 to pick the power setting.
+    this.keys = this.input.keyboard!.addKeys("W,A,S,D,E,SPACE,ONE,TWO,THREE") as Record<
       string,
       Phaser.Input.Keyboard.Key
     >;
@@ -561,8 +564,10 @@ export class GameScene extends Phaser.Scene {
     const bombId = target.id;
     const { dirX, dirY } = this.kickDirection(target.x, target.y);
 
-    // The server makes the direction length 1; the speed is `power`.
-    const args = { bombId, power: GAME.kickSpeed, aimAngle, dirX, dirY };
+    // The server makes the direction length 1; the speed is `power`, set by
+    // the power setting (keys 1-3).
+    const power = this.me.getKickSpeed();
+    const args = { bombId, power, aimAngle, dirX, dirY };
     const kick = { x: target.x, y: target.y, dirX, dirY, at: this.time.now };
     this.lastKick = { ...kick, result: "sent" };
 
@@ -689,6 +694,11 @@ export class GameScene extends Phaser.Scene {
       if (Phaser.Input.Keyboard.JustDown(this.keys.SPACE)) {
         void net.call((c) => c.reducers.placeBomb({}));
       }
+      POWER_KEYS.forEach((key, i) => {
+        if (Phaser.Input.Keyboard.JustDown(this.keys[key])) {
+          this.me!.setPowerSetting(i + 1);
+        }
+      });
       if (kicking) {
         this.kickNearestBomb();
       }

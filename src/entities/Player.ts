@@ -1,5 +1,5 @@
 import Phaser from "phaser";
-import { STATS } from "../config";
+import { GAME, STATS } from "../config";
 import {
   Anim,
   PLAYER_TINTS,
@@ -23,8 +23,13 @@ export interface PlayerRow {
 // Remote positions arrive every ~50ms, so this bridges the gaps between them.
 const WALK_GRACE_MS = 150;
 
-// How far the aim arrow sits from the player's centre, in px.
+// How far the first aim arrow sits from the player's centre, in px.
 const AIM_DISTANCE = 30;
+// Distance from one aim arrow to the next, in px. The arrow image is 12px
+// long, so anything above that leaves a gap.
+const AIM_SPACING = 15;
+// The highest power setting, and so the most aim arrows shown: one per speed.
+const MAX_POWER_SETTING = GAME.kickSpeeds.length;
 
 // A player in the arena. Stats (speed, bomb power, bomb count) come from the
 // server, which raises them when powerups are picked up.
@@ -37,8 +42,12 @@ class Player {
   private color: PlayerColor;
   private facing: Dir = "down";
   private lastStepAt = -Infinity;
-  // Only the local player aims (other players' cursors aren't sent).
-  private aimArrow: Phaser.GameObjects.Image | null = null;
+  // 1 to MAX_POWER_SETTING: how hard we kick and how many aim arrows are shown.
+  private powerSetting = 1;
+
+  // Only the local player aims (other players' cursors aren't sent), so this
+  // stays empty for everyone else. Nearest arrow first.
+  private aimArrows: Phaser.GameObjects.Image[] = [];
   private aimAngle = 0;
   private isAlive: boolean = true;
 
@@ -74,6 +83,16 @@ class Player {
     return this.aimAngle;
   }
 
+  /** Set the power level; anything outside 1 to MAX_POWER_SETTING is clamped. */
+  setPowerSetting(level: number) {
+    this.powerSetting = Phaser.Math.Clamp(level, 1, MAX_POWER_SETTING);
+  }
+
+  /** How fast our kicks send a bomb at this power setting, in px/s. */
+  getKickSpeed() {
+    return GAME.kickSpeeds[this.powerSetting - 1];
+  }
+
   getIsAlive() {
     return this.isAlive;
   }
@@ -93,16 +112,21 @@ class Player {
     }
   }
 
-  /** Show an arrow pointing at the cursor. Call once, for the local player. */
+  /** Show arrows pointing at the cursor. Call once, for the local player. */
   enableAim() {
-    if (this.aimArrow) return;
-    this.aimArrow = this.sprite.scene.add
-      .image(this.sprite.x, this.sprite.y, Tex.aim)
-      .setTint(PLAYER_TINTS[this.color])
-      .setDepth(3);
+    if (this.aimArrows.length > 0) return;
+    for (let i = 0; i < MAX_POWER_SETTING; i++) {
+      this.aimArrows.push(
+        this.sprite.scene.add
+          .image(this.sprite.x, this.sprite.y, Tex.aim)
+          .setTint(PLAYER_TINTS[this.color])
+          .setDepth(3)
+          .setVisible(false), // update() shows the ones in use
+      );
+    }
   }
 
-  /** Face and point the arrow at `angle` (radians, 0 = right, +y = down). */
+  /** Face and point the arrows at `angle` (radians, 0 = right, +y = down). */
   aimAt(angle: number) {
     this.aimAngle = angle;
     this.face(Math.cos(angle), Math.sin(angle));
@@ -133,15 +157,20 @@ class Player {
     this.sprite.anims.play(key, true);
     this.sprite.setDepth(2 + this.sprite.y / 10_000);
 
-    if (this.aimArrow) {
-      this.aimArrow
+    // One arrow per power level, in a line along the aim angle.
+    const aimX = Math.cos(this.aimAngle);
+    const aimY = Math.sin(this.aimAngle);
+    this.aimArrows.forEach((arrow, i) => {
+      const distance = AIM_DISTANCE + i * AIM_SPACING;
+      arrow
+        .setVisible(i < this.powerSetting)
         .setPosition(
-          this.sprite.x + Math.cos(this.aimAngle) * AIM_DISTANCE,
-          this.sprite.y + Math.sin(this.aimAngle) * AIM_DISTANCE,
+          this.sprite.x + aimX * distance,
+          this.sprite.y + aimY * distance,
         )
         .setRotation(this.aimAngle)
         .setAlpha(this.sprite.alpha);
-    }
+    });
   }
 
   /** Caught in a blast. There is no death yet: a burst of stars and a white flash. */
@@ -163,7 +192,7 @@ class Player {
   }
 
   destroy() {
-    this.aimArrow?.destroy();
+    for (const arrow of this.aimArrows) arrow.destroy();
     this.sprite.destroy();
   }
 }
