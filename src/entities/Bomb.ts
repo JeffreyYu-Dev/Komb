@@ -1,5 +1,5 @@
 import Phaser from "phaser";
-import { TILE, toTile } from "../shared/map";
+import { TILE, isWall, toTile } from "../shared/map";
 import { Anim, Tex, playFx, type FxName } from "../scenes/art";
 import {
   blast,
@@ -29,22 +29,30 @@ const micros = (ts: { microsSinceUnixEpoch: bigint }) =>
 const HOT_MICROS = 1_000_000;
 
 /**
- * The centre flame is drawn with short arms poking into all four neighbour
- * tiles. Cut off each arm whose neighbour the blast doesn't reach (a wall,
- * the map edge) so fire never seems to lick into it. The crop is in frame
- * pixels and Phaser keeps it across animation frames.
+ * The flame pieces are drawn bigger than a tile: arms reach into the next
+ * cell so neighbouring pieces join up, and flames and smoke rise above the
+ * row. Clip each side of a piece to its tile edge when the fire must not
+ * show past it (`clip(dc, dr)` is true for that neighbour), so fire never
+ * seems to lick into a wall or the box behind the one it broke.
+ *
+ * The crop is in frame pixels and Phaser keeps it across animation frames.
+ * A mirrored piece is flipped with a negative scale so its crop stays in
+ * texture space: its left in the world is the texture's right.
  */
-function cropCenter(
+function clipToTile(
   sprite: Phaser.GameObjects.Sprite,
-  reaches: (dc: number, dr: number) => boolean,
+  clip: (dc: number, dr: number) => boolean,
 ) {
   const w = sprite.frame.width, h = sprite.frame.height;
   // The tile's centre inside the frame is the sprite's anchor.
   const cx = sprite.originX * w, cy = sprite.originY * h;
-  const left = reaches(-1, 0) ? 0 : cx - TILE / 2;
-  const right = reaches(1, 0) ? w : cx + TILE / 2;
-  const top = reaches(0, -1) ? 0 : cy - TILE / 2;
-  const bottom = reaches(0, 1) ? h : cy + TILE / 2;
+  const mirrored = sprite.scaleX < 0;
+  const clipLeft = clip(mirrored ? 1 : -1, 0);
+  const clipRight = clip(mirrored ? -1 : 1, 0);
+  const left = clipLeft ? cx - TILE / 2 : 0;
+  const right = clipRight ? cx + TILE / 2 : w;
+  const top = clip(0, -1) ? cy - TILE / 2 : 0;
+  const bottom = clip(0, 1) ? cy + TILE / 2 : h;
   if (left === 0 && right === w && top === 0 && bottom === h) return;
   sprite.setCrop(left, top, right - left, bottom - top);
 }
@@ -129,19 +137,31 @@ class Bomb {
     // end. The horizontal end is drawn facing right and mirrored for the left.
     const c0 = toTile(x), r0 = toTile(y);
     const hit = new Set(result.cells.map(([c, r]) => `${c},${r}`));
+    const inBlast = (c: number, r: number) => hit.has(`${c},${r}`);
+    const blocked = (c: number, r: number) => isWall(c, r) || hasBox(c, r);
     for (const [col, row] of result.cells) {
       const dc = Math.sign(col - c0), dr = Math.sign(row - r0);
-      const last = !hit.has(`${col + dc},${row + dr}`);
+      const last = !inBlast(col + dc, row + dr);
       let part: FxName = "blast_center";
-      let flipX = false;
+      let mirror = false;
       if (dc !== 0) {
         part = last ? "blast_end_r" : "blast_arm_h";
-        flipX = last && dc < 0;
+        mirror = last && dc < 0;
       } else if (dr !== 0) {
         part = last ? (dr < 0 ? "blast_end_u" : "blast_end_d") : "blast_arm_v";
       }
-      const fx = playFx(scene, part, col * TILE + TILE / 2, row * TILE + TILE / 2, { depth: 3, flipX });
-      if (part === "blast_center") cropCenter(fx, (dc2, dr2) => hit.has(`${c0 + dc2},${r0 + dr2}`));
+      const fx = playFx(scene, part, col * TILE + TILE / 2, row * TILE + TILE / 2, { depth: 3 });
+      if (mirror) fx.setScale(-1, 1);
+      // Along the blast, fire shows only where the blast reaches. To the
+      // sides (and all round the centre) it may drift over open floor but
+      // not into a wall or box.
+      clipToTile(fx, (ec, er) => {
+        const along = (dc !== 0 && ec !== 0) || (dr !== 0 && er !== 0);
+        const centre = dc === 0 && dr === 0;
+        return centre || along
+          ? !inBlast(col + ec, row + er)
+          : blocked(col + ec, row + er);
+      });
     }
     scene.cameras.main.shake(140, 0.006);
     this.sprite.setVisible(false);
