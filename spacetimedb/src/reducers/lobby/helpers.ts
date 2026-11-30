@@ -6,6 +6,7 @@ import {
 import type { Identity } from "spacetimedb";
 import spacetimedb from "@/db/tables";
 import { removeFromGame } from "@/reducers/game/helpers";
+import { clearChat, nameOf, postSystem } from "@/reducers/chat/helpers";
 
 // Not exported from the module entry: these are plain helpers, not reducers.
 
@@ -43,8 +44,13 @@ export function resetReady(ctx: Ctx, code: string) {
 // Remove a player from their lobby: used by leave, kick and disconnect.
 // Also takes them out of any game the lobby is playing, closes the lobby if
 // it is now empty, and passes host on in join order.
+// `reason` is the chat line posted for it, e.g. "left".
 // Returns false if the player was not in a lobby.
-export function removeFromLobby(ctx: Ctx, id: Identity): boolean {
+export function removeFromLobby(
+  ctx: Ctx,
+  id: Identity,
+  reason: "left" | "was kicked" | "disconnected",
+): boolean {
   const lobbyPlayer = ctx.db.lobbyPlayer.id.find(id);
   if (!lobbyPlayer) return false;
 
@@ -60,14 +66,18 @@ export function removeFromLobby(ctx: Ctx, id: Identity): boolean {
 
   if (remaining.length === 0) {
     ctx.db.lobby.code.delete(lobby.code);
+    clearChat(ctx, lobby.code);
     return true;
   }
+
+  postSystem(ctx, lobby.code, `${nameOf(ctx, id)} ${reason}`);
 
   if (lobby.host.equals(id)) {
     const nextHost = remaining.reduce((a, b) =>
       b.joinedAt.microsSinceUnixEpoch < a.joinedAt.microsSinceUnixEpoch ? b : a,
     );
     ctx.db.lobby.code.update({ ...lobby, host: nextHost.id });
+    postSystem(ctx, lobby.code, `${nameOf(ctx, nextHost.id)} is now the host`);
   }
 
   // The group changed, so everyone has to ready up again.

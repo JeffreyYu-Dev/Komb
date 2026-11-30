@@ -28,6 +28,27 @@ const micros = (ts: { microsSinceUnixEpoch: bigint }) =>
 // The last stretch of the fuse plays the red, faster "about to blow" loop.
 const HOT_MICROS = 1_000_000;
 
+/**
+ * The centre flame is drawn with short arms poking into all four neighbour
+ * tiles. Cut off each arm whose neighbour the blast doesn't reach (a wall,
+ * the map edge) so fire never seems to lick into it. The crop is in frame
+ * pixels and Phaser keeps it across animation frames.
+ */
+function cropCenter(
+  sprite: Phaser.GameObjects.Sprite,
+  reaches: (dc: number, dr: number) => boolean,
+) {
+  const w = sprite.frame.width, h = sprite.frame.height;
+  // The tile's centre inside the frame is the sprite's anchor.
+  const cx = sprite.originX * w, cy = sprite.originY * h;
+  const left = reaches(-1, 0) ? 0 : cx - TILE / 2;
+  const right = reaches(1, 0) ? w : cx + TILE / 2;
+  const top = reaches(0, -1) ? 0 : cy - TILE / 2;
+  const bottom = reaches(0, 1) ? h : cy + TILE / 2;
+  if (left === 0 && right === w && top === 0 && bottom === h) return;
+  sprite.setCrop(left, top, right - left, bottom - top);
+}
+
 // Client side of a bomb. The server row is the truth (where it was placed or
 // last kicked, which way and how fast it rolls, when it explodes); this
 // replays its path with the same shared physics the server uses and draws
@@ -119,7 +140,8 @@ class Bomb {
       } else if (dr !== 0) {
         part = last ? (dr < 0 ? "blast_end_u" : "blast_end_d") : "blast_arm_v";
       }
-      playFx(scene, part, col * TILE + TILE / 2, row * TILE + TILE / 2, { depth: 3, flipX });
+      const fx = playFx(scene, part, col * TILE + TILE / 2, row * TILE + TILE / 2, { depth: 3, flipX });
+      if (part === "blast_center") cropCenter(fx, (dc2, dr2) => hit.has(`${c0 + dc2},${r0 + dr2}`));
     }
     scene.cameras.main.shake(140, 0.006);
     this.sprite.setVisible(false);

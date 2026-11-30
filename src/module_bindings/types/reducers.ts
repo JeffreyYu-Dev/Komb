@@ -15,6 +15,7 @@ import LeaveGameReducer from "../leave_game_reducer";
 import LeaveLobbyReducer from "../leave_lobby_reducer";
 import MovePlayerReducer from "../move_player_reducer";
 import PlaceBombReducer from "../place_bomb_reducer";
+import SendChatReducer from "../send_chat_reducer";
 import StartGameReducer from "../start_game_reducer";
 import ToggleReadyReducer from "../toggle_ready_reducer";
 
@@ -27,6 +28,7 @@ export type LeaveGameParams = __Infer<typeof LeaveGameReducer>;
 export type LeaveLobbyParams = __Infer<typeof LeaveLobbyReducer>;
 export type MovePlayerParams = __Infer<typeof MovePlayerReducer>;
 export type PlaceBombParams = __Infer<typeof PlaceBombReducer>;
+export type SendChatParams = __Infer<typeof SendChatReducer>;
 export type StartGameParams = __Infer<typeof StartGameReducer>;
 export type ToggleReadyParams = __Infer<typeof ToggleReadyReducer>;
 

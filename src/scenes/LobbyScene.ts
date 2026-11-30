@@ -8,7 +8,16 @@ import {
 } from "./keys";
 import { MAX_PLAYERS, MIN_PLAYERS, net } from "../net";
 import { fadeOverlay, h, mountOverlay } from "../ui/dom";
-import { ART_BASE, addBackdrop, playerColor, preloadArt } from "./art";
+import {
+  ART_BASE,
+  PLAYER_TINTS,
+  addBackdrop,
+  playerColor,
+  preloadArt,
+  type PlayerColor,
+} from "./art";
+import { COLS, MAP, ROWS, SPAWNS, TILE, Tile } from "../shared/map";
+import manifest from "../generated/pixel-art-manifest.json";
 
 // ---------- shared styles (pixel-art classes live in styles.css) ----------
 
@@ -22,6 +31,19 @@ const label = "mb-1.5 block text-sm font-bold text-muted uppercase";
 const errorBox =
   "hidden border-[3px] border-berry bg-berry/10 px-3 py-2 text-sm text-berry";
 const divider = "h-[3px] flex-1 bg-parchment-dark";
+
+/** Must match chat_max_length in spacetimedb/src/config.ts. */
+const CHAT_MAX = 200;
+/** Map preview tile size, in canvas px. */
+const MAP_PX = 16;
+const TILESET = manifest.files.tileset.path;
+/** Name colours in chat: darker than the body tints, to read on parchment. */
+const NAME_COLORS: Record<PlayerColor, string> = {
+  red: "#c2362b",
+  blue: "#2a62c4",
+  green: "#2c7a3b",
+  yellow: "#a8721a",
+};
 
 /** A pixel-art icon (white with an ink outline), shown at 2x its native size. */
 function icon(name: string, extra = "") {
@@ -254,15 +276,28 @@ export class LobbyScene extends Phaser.Scene {
   }
 
   // ---------- in a lobby ----------
+  //
+  // Two columns: players and chat on the left, the map and the big ready
+  // button on the right. Stacks on narrow screens.
+
+  private chatKey = "";
+  private mapKey = "";
+  private sending = false;
 
   private buildLobby() {
+    this.chatKey = "";
+    this.mapKey = "";
+    this.sending = false;
+
+    // --- header: room code, player count, leave ---
     const codeEl = h("span", {
-      class: "text-5xl font-bold tracking-[0.25em]",
+      class: "text-3xl font-bold tracking-[0.25em]",
     });
     const copyBtn = h(
       "button",
       {
         class: btnSmall,
+        title: "Copy the room code",
         on: {
           click: () => {
             const code = net.lobby()?.code;
@@ -275,39 +310,155 @@ export class LobbyScene extends Phaser.Scene {
       },
       "Copy",
     );
-
     const count = h("span", { class: "text-sm font-bold text-muted" });
-    const list = h("ul", { class: "space-y-2" });
-    const hint = h("p", { class: "text-center text-sm text-muted" });
-    const error = h("p", { class: errorBox });
-    const status = h("p", { class: "text-center text-sm font-bold text-sun" });
-
-    const ready = h("button", {
-      class: `${btnSecondary} flex-1`,
-      on: { click: () => this.run((c) => c.reducers.toggleReady({})) },
-    });
-    const start = h(
-      "button",
-      {
-        class: `${btnPrimary} flex-1`,
-        on: { click: () => this.run((c) => c.reducers.startGame({})) },
-      },
-      icon("play"),
-      "Start game",
-    );
     const leave = h(
       "button",
       {
         class: btnDanger,
         on: { click: () => this.run((c) => c.reducers.leaveLobby({})) },
       },
-      "Leave lobby",
+      icon("exit"),
+      "Leave",
+    );
+
+    const header = h(
+      "div",
+      {
+        class:
+          "mb-3 flex flex-wrap items-center gap-x-3 gap-y-2 border-b-[3px] border-parchment-dark pb-3",
+      },
+      h(
+        "span",
+        {
+          class:
+            "border-[3px] border-ink bg-ink px-2 py-0.5 text-sm font-bold text-parchment-light uppercase",
+        },
+        "Room",
+      ),
+      codeEl,
+      copyBtn,
+      h("span", { class: "flex-1" }),
+      count,
+      leave,
+    );
+
+    // --- player slots ---
+    const slots = h("ul", { class: "grid grid-cols-2 gap-2 sm:grid-cols-4" });
+
+    // --- chat ---
+    const log = h("ul", {
+      class:
+        "px-input h-40 space-y-0.5 overflow-y-auto px-2 py-1.5 text-[0.95rem] leading-snug break-words sm:h-48",
+      ariaLive: "polite",
+    });
+    const chatInput = h("input", {
+      class: `${input} min-w-0 flex-1 py-1.5! text-base!`,
+      placeholder: "Say something…",
+      maxLength: CHAT_MAX,
+      autocomplete: "off",
+      ariaLabel: "Chat message",
+      on: {
+        keydown: (e) => {
+          if (e.key === "Enter") void this.sendChat();
+        },
+        input: () => this.updateChatInput(),
+      },
+    });
+    const sendBtn = h(
+      "button",
+      {
+        class: `${btnSmall} shrink-0`,
+        on: { click: () => void this.sendChat() },
+      },
+      "Send",
+    );
+    const chatError = h("p", { class: "hidden text-sm text-berry" });
+
+    const chat = h(
+      "section",
+      { class: "mt-3" },
+      h(
+        "div",
+        { class: "flex" },
+        h(
+          "span",
+          {
+            class:
+              "-mb-[3px] border-[3px] border-b-0 border-ink bg-parchment-light px-3 py-0.5 text-sm font-bold",
+          },
+          "Chat",
+        ),
+      ),
+      log,
+      h("div", { class: "mt-2 flex gap-2" }, chatInput, sendBtn),
+      chatError,
+    );
+
+    // --- right column: map, hint, ready / start ---
+    const map = h("canvas", {
+      width: COLS * MAP_PX,
+      height: ROWS * MAP_PX,
+      class: "pixelated block h-auto w-full border-[3px] border-ink",
+    });
+    const mapPlayers = h("span", { class: "font-bold" });
+    const hint = h("p", { class: "text-center text-sm text-muted" });
+    const error = h("p", { class: errorBox });
+    const status = h("p", { class: "text-center text-sm font-bold text-sun" });
+
+    const ready = h("button", {
+      class: `${btnPrimary} px-btn-lg w-full`,
+      on: { click: () => this.run((c) => c.reducers.toggleReady({})) },
+    });
+    const start = h(
+      "button",
+      {
+        class: `${btnSecondary} w-full`,
+        on: { click: () => this.run((c) => c.reducers.startGame({})) },
+      },
+      icon("play"),
+      "Start game",
+    );
+
+    const infoRow = (k: string, v: Node | string) =>
+      h(
+        "div",
+        {
+          class:
+            "flex justify-between border-b-2 border-dashed border-parchment-dark py-0.5 last:border-0",
+        },
+        h("span", { class: "text-muted" }, k),
+        v,
+      );
+
+    const side = h(
+      "aside",
+      { class: `${card} flex flex-col gap-3 lg:w-80 lg:max-w-none` },
+      h("p", { class: `${label} mb-0!` }, "Map"),
+      map,
+      h(
+        "div",
+        { class: "text-sm" },
+        infoRow("Players", mapPlayers),
+        infoRow("Size", h("span", { class: "font-bold" }, `${COLS} × ${ROWS}`)),
+      ),
+      h("div", { class: "flex-1" }),
+      error,
+      hint,
+      status,
+      ready,
+      start,
     );
 
     this.refs = {
       code: codeEl,
       count,
-      list,
+      slots,
+      log,
+      chatInput,
+      sendBtn,
+      chatError,
+      map,
+      mapPlayers,
       hint,
       error,
       status,
@@ -317,43 +468,15 @@ export class LobbyScene extends Phaser.Scene {
 
     return h(
       "div",
-      { class: card },
+      { class: "flex w-full max-w-5xl flex-col gap-3 lg:flex-row" },
       h(
-        "div",
-        { class: "mb-6 text-center" },
-        h("p", { class: label }, "Lobby code"),
-        h(
-          "div",
-          { class: "flex items-center justify-center gap-2" },
-          codeEl,
-          copyBtn,
-        ),
-        h(
-          "p",
-          { class: "mt-1 text-sm text-muted" },
-          "Share it so friends can join",
-        ),
+        "main",
+        { class: `${card} max-w-none! min-w-0 flex-1` },
+        header,
+        slots,
+        chat,
       ),
-      h(
-        "div",
-        { class: "mb-2 flex items-baseline justify-between" },
-        h("h2", { class: "text-xl font-bold" }, "Players"),
-        count,
-      ),
-      list,
-      h(
-        "div",
-        { class: "mt-6 space-y-3" },
-        error,
-        h("div", { class: "flex gap-2" }, ready, start),
-        hint,
-        status,
-      ),
-      h(
-        "div",
-        { class: "mt-4 flex justify-center border-t-[3px] border-parchment-dark pt-4" },
-        leave,
-      ),
+      side,
     );
   }
 
@@ -368,84 +491,40 @@ export class LobbyScene extends Phaser.Scene {
     const connected = net.status === "connected";
     const allReady = members.every((m) => m.ready);
     const enough = members.length >= MIN_PLAYERS;
+    const readyCount = members.filter((m) => m.ready).length;
 
     r.code.textContent = lobby.code;
-    r.count.textContent = `${members.length} / ${MAX_PLAYERS}`;
+    r.count.textContent = `${members.length} / ${MAX_PLAYERS} players`;
+    r.mapPlayers.textContent = `${members.length} / ${MAX_PLAYERS}`;
 
-    r.list.replaceChildren(
-      ...members.map((m) => {
-        const isMe = net.isMe(m.id);
-        // Same colour the player will have in the arena.
-        const color = playerColor(m.id, members);
-        return h(
-          "li",
-          {
-            class: `flex items-center gap-3 border-[3px] border-ink px-2 py-1.5 shadow-[inset_0_-3px_0_var(--color-parchment-dark)] ${
-              isMe ? "bg-parchment-light" : "bg-parchment"
-            }`,
-          },
-          h("img", {
-            src: `${ART_BASE}players/portrait_${color}.png`,
-            alt: color,
-            class: `pixelated size-14 shrink-0 ${m.online ? "" : "opacity-40 grayscale"}`,
-            title: m.online ? "Online" : "Reconnecting",
-          }),
-          h(
-            "span",
-            { class: "flex min-w-0 flex-1 items-center gap-1.5 text-lg font-bold" },
-            h("span", { class: "truncate" }, m.username),
-            isMe && h("span", { class: "shrink-0 font-normal text-muted" }, "(you)"),
-            m.isHost && icon("crown"),
-            !m.online &&
-              h(
-                "span",
-                { class: "shrink-0 text-xs font-normal text-muted" },
-                "reconnecting…",
-              ),
-          ),
-          m.ready
-            ? h(
-                "span",
-                {
-                  class:
-                    "flex items-center gap-1 border-[3px] border-ink bg-leaf px-1.5 py-0.5 text-sm font-bold text-parchment-light",
-                },
-                icon("check", "size-4"),
-                "Ready",
-              )
-            : h("span", { class: "text-sm text-muted" }, "Not ready"),
-          amHost &&
-            !isMe &&
-            h(
-              "button",
-              {
-                class: "px-btn px-btn-danger px-btn-sm min-h-0! px-0!",
-                title: `Kick ${m.username}`,
-                ariaLabel: `Kick ${m.username}`,
-                on: {
-                  click: () =>
-                    this.run((c) => c.reducers.kickPlayer({ target: m.id })),
-                },
-              },
-              icon("close"),
-            ),
-        );
-      }),
+    r.slots.replaceChildren(
+      ...members.map((m) => this.slot(m, members, amHost)),
       // Empty slots make the player cap visible.
       ...Array.from({ length: Math.max(0, MAX_PLAYERS - members.length) }, () =>
         h(
           "li",
           {
             class:
-              "flex items-center gap-3 border-[3px] border-dashed border-parchment-deep bg-parchment-dark/40 px-2 py-1.5 text-sm text-muted",
+              "flex flex-col border-[3px] border-dashed border-parchment-deep bg-parchment-dark/40",
           },
-          h("div", { class: "size-14 shrink-0 border-[3px] border-dashed border-parchment-deep" }),
-          "Waiting for player…",
+          h(
+            "div",
+            {
+              class:
+                "flex aspect-square items-center justify-center text-sm text-muted",
+            },
+            "Open",
+          ),
+          h("div", { class: "h-[30px] border-t-[3px] border-dashed border-parchment-deep" }),
+          h("div", { class: "h-[30px] border-t-[3px] border-dashed border-parchment-deep" }),
         ),
       ),
     );
 
-    r.ready.textContent = me?.ready ? "Cancel ready" : "Ready up";
+    this.updateChat(members);
+    this.updateMap(members);
+
+    r.ready.textContent = me?.ready ? "Cancel ready" : "Ready!";
     setDisabled(r.ready, !connected || this.busy);
 
     r.start.classList.toggle("hidden", !amHost);
@@ -454,13 +533,224 @@ export class LobbyScene extends Phaser.Scene {
     r.hint.textContent = !enough
       ? `Need at least ${MIN_PLAYERS} players to start`
       : !allReady
-        ? "Waiting for everyone to ready up"
+        ? `${readyCount} / ${members.length} ready`
         : amHost
-          ? "Everyone's ready!"
-          : "Waiting for the host to start";
+          ? "Everyone's ready! Start when you like"
+          : "Everyone's ready, waiting for the host";
 
     showError(r.error, this.error);
     r.status.textContent = connected ? "" : statusText();
+    this.updateChatInput();
+  }
+
+  /** One player's card: portrait on their colour, name, ready plate. */
+  private slot(
+    m: ReturnType<typeof net.members>[number],
+    members: ReturnType<typeof net.members>,
+    amHost: boolean,
+  ) {
+    const isMe = net.isMe(m.id);
+    // Same colour the player will have in the arena.
+    const color = playerColor(m.id, members);
+    const tint = cssColor(PLAYER_TINTS[color]);
+
+    return h(
+      "li",
+      {
+        class: `relative flex flex-col border-[3px] border-ink bg-parchment-light shadow-[0_3px_0_var(--color-ink)] ${
+          isMe ? "outline-[3px] outline-offset-2 outline-sky" : ""
+        }`,
+        title: isMe ? "You" : m.online ? "" : "Reconnecting",
+      },
+      // Portrait on a checker of the player's colour.
+      h(
+        "div",
+        {
+          class: "relative flex aspect-square items-center justify-center",
+          style: `background: repeating-conic-gradient(${tint} 0 25%, color-mix(in srgb, ${tint} 80%, white) 0 50%) 0 0 / 24px 24px`,
+        },
+        h("img", {
+          src: `${ART_BASE}players/portrait_${color}.png`,
+          alt: color,
+          class: `pixelated w-3/4 drop-shadow-[0_3px_0_rgba(27,20,38,0.35)] ${
+            m.online ? "" : "opacity-40 grayscale"
+          }`,
+        }),
+        m.isHost &&
+          h(
+            "span",
+            {
+              class:
+                "absolute top-1 left-1 flex items-center gap-1 border-[3px] border-ink bg-sun px-1 text-xs font-bold text-parchment-light uppercase",
+            },
+            icon("crown", "size-4"),
+            "Host",
+          ),
+        !m.online &&
+          h(
+            "span",
+            {
+              class:
+                "absolute inset-x-1 bottom-1 bg-ink/80 text-center text-xs text-parchment-light",
+            },
+            "reconnecting…",
+          ),
+        amHost &&
+          !isMe &&
+          h(
+            "button",
+            {
+              class:
+                "absolute top-1 right-1 flex size-7 cursor-pointer items-center justify-center border-[3px] border-ink bg-berry hover:brightness-110",
+              title: `Kick ${m.username}`,
+              ariaLabel: `Kick ${m.username}`,
+              on: {
+                click: () =>
+                  this.run((c) => c.reducers.kickPlayer({ target: m.id })),
+              },
+            },
+            icon("close", "size-4"),
+          ),
+      ),
+      // Name plate
+      h(
+        "div",
+        {
+          class:
+            "flex h-[30px] items-center justify-center gap-1 border-t-[3px] border-ink px-1 font-bold",
+        },
+        h("span", { class: "truncate" }, m.username),
+        isMe && h("span", { class: "shrink-0 font-normal text-muted" }, "(you)"),
+      ),
+      // Ready plate
+      h(
+        "div",
+        {
+          class: `flex h-[30px] items-center justify-center border-t-[3px] border-ink text-lg font-bold tracking-wider uppercase ${
+            m.ready ? "bg-ink text-sun-bright" : "bg-parchment-dark text-parchment-deep"
+          }`,
+        },
+        m.ready ? "Ready" : "Not ready",
+      ),
+    );
+  }
+
+  // ---------- chat ----------
+
+  /** Rebuild the chat log when a line arrives or leaves; keep scroll. */
+  private updateChat(members: ReturnType<typeof net.members>) {
+    const lines = net.chat();
+    const colors = members.map((m) => m.id.toHexString()).join();
+    const key = `${lines.map((l) => l.id).join()}|${colors}`;
+    if (key === this.chatKey) return;
+    this.chatKey = key;
+
+    const log = this.refs.log;
+    const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 24;
+
+    log.replaceChildren(
+      h("li", { class: "font-bold text-berry" }, "Welcome to PopTag!"),
+      ...lines.map((line) => {
+        if (!line.sender) {
+          return h("li", { class: "text-muted italic" }, `» ${line.text}`);
+        }
+        // Colour names by player slot; people who left fall back to ink.
+        const i = members.findIndex((m) => m.id.isEqual(line.sender!));
+        const name =
+          i >= 0
+            ? h(
+                "span",
+                {
+                  class: "font-bold",
+                  style: `color: ${NAME_COLORS[playerColor(members[i].id, members)]}`,
+                },
+                line.username,
+              )
+            : h("span", { class: "font-bold" }, line.username);
+        return h(
+          "li",
+          { title: chatTime(line.sentAt) },
+          name,
+          h("span", { class: "text-muted" }, " : "),
+          line.text,
+        );
+      }),
+    );
+
+    if (atBottom) log.scrollTop = log.scrollHeight;
+  }
+
+  private updateChatInput() {
+    const r = this.refs;
+    if (!r.chatInput) return;
+    const text = (r.chatInput as HTMLInputElement).value.trim();
+    setDisabled(
+      r.sendBtn,
+      net.status !== "connected" || this.sending || text.length === 0,
+    );
+  }
+
+  private async sendChat() {
+    const r = this.refs;
+    const field = r.chatInput as HTMLInputElement;
+    const text = field.value.trim();
+    if (!text || this.sending) return;
+
+    this.sending = true;
+    this.updateChatInput();
+    const err = await net.call((c) => c.reducers.sendChat({ text }));
+    this.sending = false;
+    if (!this.scene.isActive() || this.view !== "lobby") return;
+
+    // Keep the text if it failed, so it can be sent again.
+    if (!err && field.value.trim() === text) field.value = "";
+    showError(r.chatError, err);
+    this.updateChatInput();
+    // Sending always jumps to the newest line.
+    r.log.scrollTop = r.log.scrollHeight;
+    field.focus();
+  }
+
+  // ---------- map preview ----------
+
+  /** Draw the arena with each player's portrait on their spawn tile. */
+  private updateMap(members: ReturnType<typeof net.members>) {
+    const colors = members.map((m) => playerColor(m.id, members));
+    const key = colors.join();
+    if (key === this.mapKey) return;
+    this.mapKey = key;
+
+    const canvas = this.refs.map as HTMLCanvasElement;
+    void loadImages(
+      TILESET,
+      ...colors.map((c) => `${ART_BASE}players/portrait_${c}.png`),
+    ).then(([tiles, ...portraits]) => {
+      // Rebuilt or redrawn since: skip this stale draw.
+      if (this.refs.map !== canvas || this.mapKey !== key) return;
+      const g = canvas.getContext("2d")!;
+      g.imageSmoothingEnabled = true;
+      g.imageSmoothingQuality = "high";
+      const T = MAP_PX;
+      const SRC = TILE;
+      MAP.forEach((row, y) =>
+        row.forEach((tile, x) => {
+          // Ground under everything, so boxes sit on something.
+          g.drawImage(tiles, 0, 0, SRC, SRC, x * T, y * T, T, T);
+          if (tile !== Tile.Ground) {
+            g.drawImage(tiles, tile * SRC, 0, SRC, SRC, x * T, y * T, T, T);
+          }
+        }),
+      );
+      // Portraits are bigger than a tile; keep them inside the canvas.
+      const size = T * 1.75;
+      const clamp = (v: number, max: number) => Math.min(Math.max(v, 0), max - size);
+      portraits.forEach((img, i) => {
+        const [sx, sy] = SPAWNS[i];
+        const x = clamp(sx * T + T / 2 - size / 2, canvas.width);
+        const y = clamp(sy * T + T / 2 - size / 2, canvas.height);
+        g.drawImage(img, x, y, size, size);
+      });
+    });
   }
 }
 
@@ -486,4 +776,35 @@ function statusText() {
     case "connected":
       return "Loading…";
   }
+}
+
+function cssColor(n: number) {
+  return `#${n.toString(16).padStart(6, "0")}`;
+}
+
+function chatTime(ts: { microsSinceUnixEpoch: bigint }) {
+  return new Date(Number(ts.microsSinceUnixEpoch / 1000n)).toLocaleTimeString(
+    [],
+    { hour: "2-digit", minute: "2-digit" },
+  );
+}
+
+// Images for the map preview, loaded once and shared.
+const imageCache = new Map<string, Promise<HTMLImageElement>>();
+function loadImages(...srcs: string[]) {
+  return Promise.all(
+    srcs.map((src) => {
+      let p = imageCache.get(src);
+      if (!p) {
+        p = new Promise((resolve, reject) => {
+          const img = new Image();
+          img.onload = () => resolve(img);
+          img.onerror = reject;
+          img.src = src;
+        });
+        imageCache.set(src, p);
+      }
+      return p;
+    }),
+  );
 }
