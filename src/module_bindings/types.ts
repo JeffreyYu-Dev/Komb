@@ -26,6 +26,16 @@ export type ActiveGameInfo = __Infer<typeof ActiveGameInfo>;
 export const ActiveGames = __t.object("ActiveGames", {});
 export type ActiveGames = __Infer<typeof ActiveGames>;
 
+export const ChatLine = __t.object("ChatLine", {
+  id: __t.u64(),
+  seq: __t.u64(),
+  sender: __t.option(__t.identity()),
+  username: __t.string(),
+  text: __t.string(),
+  sentAt: __t.timestamp(),
+});
+export type ChatLine = __Infer<typeof ChatLine>;
+
 export const DisconnectTimer = __t.object("DisconnectTimer", {
   scheduledId: __t.u64(),
   scheduledAt: __t.scheduleAt(),
@@ -132,6 +142,17 @@ export const Lobby = __t.object("Lobby", {
 });
 export type Lobby = __Infer<typeof Lobby>;
 
+export const LobbyChat = __t.object("LobbyChat", {
+  id: __t.u64(),
+  lobbyId: __t.string(),
+  seq: __t.u64(),
+  sender: __t.option(__t.identity()),
+  username: __t.string(),
+  text: __t.string(),
+  sentAt: __t.timestamp(),
+});
+export type LobbyChat = __Infer<typeof LobbyChat>;
+
 export const LobbyMember = __t.object("LobbyMember", {
   id: __t.identity(),
   username: __t.string(),
@@ -174,6 +195,9 @@ export type MyGamePowerups = __Infer<typeof MyGamePowerups>;
 
 export const MyLobby = __t.object("MyLobby", {});
 export type MyLobby = __Infer<typeof MyLobby>;
+
+export const MyLobbyChat = __t.object("MyLobbyChat", {});
+export type MyLobbyChat = __Infer<typeof MyLobbyChat>;
 
 export const MyLobbyInfo = __t.object("MyLobbyInfo", {
   code: __t.string(),

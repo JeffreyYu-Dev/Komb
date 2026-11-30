@@ -26,6 +26,7 @@
   --color-leaf: #2c7a3b;
   --color-berry: #a32a35;
   --color-sun: #b5832a;
+  --color-sun-bright: #ffd34d;
   --color-sky: #3b7de0;
 }
 
@@ -110,6 +111,13 @@ body {
     min-height: 46px;
     font-size: 0.95rem;
     line-height: 15px;
+  }
+  .px-btn-lg {
+    min-height: 72px;
+    font-size: 1.8rem;
+    line-height: 30px;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
   }
   .px-btn img {
     width: 20px;

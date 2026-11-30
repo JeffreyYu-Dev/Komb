@@ -36,7 +36,9 @@ export function h<K extends keyof HTMLElementTagNameMap>(
 export function mountOverlay(scene: Phaser.Scene): HTMLElement {
   const root = h("div", {
     class:
-      "pointer-events-auto absolute inset-0 flex items-center justify-center overflow-y-auto p-4 opacity-0 transition-opacity duration-200",
+      // Children are centred with my-auto rather than justify-center, so a
+      // screen taller than the window scrolls instead of losing its top.
+      "pointer-events-auto absolute inset-0 flex flex-col items-center overflow-y-auto p-4 opacity-0 transition-opacity duration-200 [&>*]:my-auto",
   });
   document.getElementById("ui")!.append(root);
   requestAnimationFrame(() => root.classList.remove("opacity-0"));

@@ -43,6 +43,7 @@ import LeaveGameReducer from "./leave_game_reducer";
 import LeaveLobbyReducer from "./leave_lobby_reducer";
 import MovePlayerReducer from "./move_player_reducer";
 import PlaceBombReducer from "./place_bomb_reducer";
+import SendChatReducer from "./send_chat_reducer";
 import StartGameReducer from "./start_game_reducer";
 import ToggleReadyReducer from "./toggle_ready_reducer";
 
@@ -56,6 +57,7 @@ import MyGameBoxesRow from "./my_game_boxes_table";
 import MyGamePlayersRow from "./my_game_players_table";
 import MyGamePowerupsRow from "./my_game_powerups_table";
 import MyLobbyRow from "./my_lobby_table";
+import MyLobbyChatRow from "./my_lobby_chat_table";
 import MyLobbyMembersRow from "./my_lobby_members_table";
 
 /** Type-only namespace exports for generated type groups. */
@@ -111,6 +113,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, MyLobbyRow),
+  myLobbyChat: __table({
+    name: 'my_lobby_chat',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, MyLobbyChatRow),
   myLobbyMembers: __table({
     name: 'my_lobby_members',
     indexes: [
@@ -131,6 +140,7 @@ const reducersSchema = __reducers(
   __reducerSchema("leave_lobby", LeaveLobbyReducer),
   __reducerSchema("move_player", MovePlayerReducer),
   __reducerSchema("place_bomb", PlaceBombReducer),
+  __reducerSchema("send_chat", SendChatReducer),
   __reducerSchema("start_game", StartGameReducer),
   __reducerSchema("toggle_ready", ToggleReadyReducer),
 );

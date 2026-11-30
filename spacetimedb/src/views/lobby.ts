@@ -52,3 +52,31 @@ export const myLobbyMembers = spacetimedb.view(
     }));
   },
 );
+
+const ChatLine = t.row("ChatLine", {
+  id: t.u64().primaryKey(),
+  seq: t.u64(),
+  // None for system lines ("X joined").
+  sender: t.option(t.identity()),
+  username: t.string(),
+  text: t.string(),
+  sentAt: t.timestamp(),
+});
+
+// Your lobby's chat. Sort by seq on the client.
+export const myLobbyChat = spacetimedb.view(
+  { name: "my_lobby_chat", public: true },
+  t.array(ChatLine),
+  (ctx) => {
+    const me = ctx.db.lobbyPlayer.id.find(ctx.sender);
+    if (!me) return [];
+    return [...ctx.db.lobbyChat.lobbyId.filter(me.lobbyId)].map((line) => ({
+      id: line.id,
+      seq: line.seq,
+      sender: line.sender,
+      username: line.username,
+      text: line.text,
+      sentAt: line.sentAt,
+    }));
+  },
+);

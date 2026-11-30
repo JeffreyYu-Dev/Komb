@@ -53,6 +53,7 @@ conn
   .subscribe([
     tables.myLobby,
     tables.myLobbyMembers,
+    tables.myLobbyChat,
     tables.myGame,
     tables.myGamePlayers,
     tables.myGameBoxes,
@@ -64,6 +65,7 @@ conn
 for (const table of [
   conn.db.myLobby,
   conn.db.myLobbyMembers,
+  conn.db.myLobbyChat,
   conn.db.myGame,
   conn.db.myGamePlayers,
   conn.db.myGameBoxes,
@@ -123,6 +125,13 @@ export const net = {
   members() {
     return [...conn.db.myLobbyMembers.iter()].sort((a, b) =>
       Number(a.joinedAt.microsSinceUnixEpoch - b.joinedAt.microsSinceUnixEpoch),
+    );
+  },
+
+  /** Your lobby's chat, oldest first. */
+  chat() {
+    return [...conn.db.myLobbyChat.iter()].sort((a, b) =>
+      a.seq < b.seq ? -1 : a.seq > b.seq ? 1 : 0,
     );
   },
 

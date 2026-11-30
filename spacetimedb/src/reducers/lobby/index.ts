@@ -9,6 +9,7 @@ import {
 } from "./helpers";
 import { runningGame } from "@/reducers/game/helpers";
 import { config } from "@/config";
+import { postSystem } from "@/reducers/chat/helpers";
 
 export const createLobby = spacetimedb.reducer(
   { username: t.string() },
@@ -39,6 +40,7 @@ export const createLobby = spacetimedb.reducer(
       ready: false,
       joinedAt: ctx.timestamp,
     });
+    postSystem(ctx, code, `${username} created the lobby`);
   },
 );
 
@@ -79,6 +81,7 @@ export const joinLobby = spacetimedb.reducer(
       ready: false,
       joinedAt: ctx.timestamp,
     });
+    postSystem(ctx, code, `${username} joined`);
   },
 );
 
@@ -96,7 +99,7 @@ export const toggleReady = spacetimedb.reducer((ctx) => {
 });
 
 export const leaveLobby = spacetimedb.reducer((ctx) => {
-  if (!removeFromLobby(ctx, ctx.sender)) {
+  if (!removeFromLobby(ctx, ctx.sender, "left")) {
     throw new SenderError("You are not in a lobby");
   }
 });
@@ -113,7 +116,7 @@ export const expireDisconnect = spacetimedb.reducer(
     // They came back in time.
     if (isOnline(ctx, timer.identity)) return;
 
-    removeFromLobby(ctx, timer.identity);
+    removeFromLobby(ctx, timer.identity, "disconnected");
   },
 );
 
@@ -138,6 +141,6 @@ export const kickPlayer = spacetimedb.reducer(
       throw new SenderError("That player is not in your lobby");
     }
 
-    removeFromLobby(ctx, target);
+    removeFromLobby(ctx, target, "was kicked");
   },
 );

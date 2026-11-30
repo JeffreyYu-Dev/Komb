@@ -34,6 +34,25 @@ const lobbyPlayer = table(
   },
 );
 
+// Chat lines in a lobby. Only the newest config.chat_history are kept; the
+// rest are deleted as new ones arrive, and all of them go with the lobby.
+const lobbyChat = table(
+  { name: "lobby_chat" },
+  {
+    id: t.u64().primaryKey().autoInc(),
+    lobbyId: t.string().index("btree"),
+    // Order within the lobby. Not the id (autoInc has gaps) and not sentAt
+    // (one reducer can post several lines with the same timestamp).
+    seq: t.u64(),
+    // None for system lines ("X joined").
+    sender: t.option(t.identity()),
+    // Copied at send time, so old lines keep the name they were sent with.
+    username: t.string(),
+    text: t.string(),
+    sentAt: t.timestamp(),
+  },
+);
+
 // ---------- Game: a match being played by a lobby ----------
 
 const game = table(
@@ -143,6 +162,7 @@ const spacetimedb = schema({
   player,
   lobby,
   lobbyPlayer,
+  lobbyChat,
   game,
   gamePlayer,
   gameBox,
