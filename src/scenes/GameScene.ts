@@ -10,6 +10,7 @@ import {
 import { net } from "../net";
 import Bomb from "../entities/Bomb";
 import Player from "../entities/Player";
+import { REST_NUDGE } from "../entities/RemoteMotion";
 import {
   COLS,
   GAME,
@@ -98,7 +99,8 @@ export class GameScene extends Phaser.Scene {
   private boxes = new Set<string>();
   private isSolid: IsSolid = solidWith(this.boxes);
 
-  private lastSent = { x: NaN, y: NaN, at: 0 };
+  // `resting`: we have told the others that we stopped there.
+  private lastSent = { x: NaN, y: NaN, at: 0, resting: false };
 
   constructor() {
     super(SceneKeys.Game);
@@ -120,7 +122,7 @@ export class GameScene extends Phaser.Scene {
     this.powerups.clear();
     this.boxes = new Set();
     this.isSolid = solidWith(this.boxes);
-    this.lastSent = { x: NaN, y: NaN, at: 0 };
+    this.lastSent = { x: NaN, y: NaN, at: 0, resting: false };
 
     this.createTilemap();
     this.lastKick = null;
@@ -687,10 +689,16 @@ export class GameScene extends Phaser.Scene {
     // Send the current position before a kick so the server checks from there.
     const now = this.time.now;
     const moved = sprite.x !== this.lastSent.x || sprite.y !== this.lastSent.y;
-    if (moved && (kicking || now - this.lastSent.at >= MOVE_SEND_MS)) {
-      this.lastSent = { x: sprite.x, y: sprite.y, at: now };
-      const { x, y } = sprite;
+    const due = now - this.lastSent.at >= MOVE_SEND_MS;
+    const { x, y } = sprite;
+    if (moved && (kicking || due)) {
+      this.lastSent = { x, y, at: now, resting: false };
       void net.call((c) => c.reducers.movePlayer({ x, y }));
+    } else if (!moved && due && !this.lastSent.resting) {
+      // We stopped: send it once, so the others don't predict us walking on.
+      this.lastSent.resting = true;
+      this.lastSent.at = now;
+      void net.call((c) => c.reducers.movePlayer({ x: x + REST_NUDGE, y }));
     }
   }
 
@@ -716,7 +724,10 @@ export class GameScene extends Phaser.Scene {
     }
     if (DEBUG_KICK) this.drawKickDebug();
 
-    for (const player of this.players.values()) player.update(time, now);
+    for (const player of this.players.values()) {
+      if (player !== this.me) player.updateRemote(delta, this.isSolid);
+      player.update(time, now);
+    }
 
     for (const bomb of this.bombs.values()) {
       if (bomb.update(now, this.isSolid)) this.explode(bomb);

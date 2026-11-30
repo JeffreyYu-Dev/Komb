@@ -1,6 +1,8 @@
 import Phaser from "phaser";
 import type { Timestamp } from "spacetimedb";
 import { GAME, STATS } from "../config";
+import type { IsSolid } from "../shared/physics";
+import { RemoteMotion } from "./RemoteMotion";
 import {
   Anim,
   PLAYER_TINTS,
@@ -23,7 +25,7 @@ export interface PlayerRow {
 }
 
 // How long after the last step a player keeps the walk animation going.
-// Remote positions arrive every ~50ms, so this bridges the gaps between them.
+// This keeps it from flickering when another player's updates are late.
 const WALK_GRACE_MS = 150;
 
 // How far the first aim arrow sits from the player's centre, in px.
@@ -54,11 +56,14 @@ class Player {
   private aimAngle = 0;
   private health: number = GAME.maxHealth;
   private hitAtMicros = -Infinity;
+  // Smooths other players' movement. Not used for the local player.
+  private motion: RemoteMotion;
 
   constructor(id: string, sprite: Phaser.GameObjects.Sprite, color: PlayerColor) {
     this.id = id;
     this.sprite = sprite;
     this.color = color;
+    this.motion = new RemoteMotion(sprite.x, sprite.y);
     sprite.setFrame(idleFrame(this.facing));
   }
 
@@ -101,7 +106,10 @@ class Player {
     return this.health > 0 && serverNow - this.hitAtMicros >= GAME.knockdownMicros;
   }
 
-  /** Copy stats from the server row; also the position for other players. */
+  /**
+   * Copy stats from the server row. For other players, also pass on their new
+   * position; updateRemote() moves the sprite there smoothly.
+   */
   sync(row: PlayerRow, isMe: boolean) {
     this.speed = row.speed;
     this.maxBombs = row.maxBombs;
@@ -110,18 +118,22 @@ class Player {
     this.health = row.health;
     this.hitAtMicros = row.hitAt ? Number(row.hitAt.microsSinceUnixEpoch) : -Infinity;
     if (tookDamage) {
+      // Knocked down: be exactly where the server says, with no gliding.
       this.sprite.setPosition(row.x, row.y);
+      this.motion.moveTo(row.x, row.y);
       this.lastStepAt = -Infinity;
       playFx(this.sprite.scene, "hit", row.x, row.y - 6, { depth: 4 });
     }
     if (isMe) return;
-    const dx = row.x - this.sprite.x;
-    const dy = row.y - this.sprite.y;
-    if (dx || dy) {
-      this.face(dx, dy);
-      this.stepped(this.sprite.scene.time.now);
-      this.sprite.setPosition(row.x, row.y);
-    }
+    const move = this.motion.receive(row.x, row.y, row.speed, performance.now());
+    if (move) this.face(move.dx, move.dy);
+  }
+
+  /** Move another player's sprite on by one frame (see RemoteMotion). */
+  updateRemote(delta: number, isSolid: IsSolid) {
+    const walking = this.motion.update(performance.now(), delta, isSolid);
+    this.sprite.setPosition(this.motion.x, this.motion.y);
+    if (walking) this.stepped(this.sprite.scene.time.now);
   }
 
   /** Show arrows pointing at the cursor. Call once, for the local player. */
