@@ -32,7 +32,7 @@ export class EndScene extends Phaser.Scene {
 
     const winner = net.game()?.winnerName;
     const title = this.add
-      .text(0, 0, winner ? `${winner} wins!` : "Game over", {
+      .text(0, 0, winner === "" ? "Draw!" : winner ? `${winner} wins!` : "Game over", {
         fontFamily: FONT,
         fontStyle: "bold",
         fontSize: "96px",

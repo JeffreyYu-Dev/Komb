@@ -106,6 +106,8 @@ export const GamePlayer = __t.object("GamePlayer", {
   speed: __t.f32(),
   bombPower: __t.u8(),
   maxBombs: __t.u8(),
+  health: __t.u8(),
+  hitAt: __t.option(__t.timestamp()),
 });
 export type GamePlayer = __Infer<typeof GamePlayer>;
 
@@ -116,6 +118,8 @@ export const GamePlayerState = __t.object("GamePlayerState", {
   speed: __t.f32(),
   bombPower: __t.u8(),
   maxBombs: __t.u8(),
+  health: __t.u8(),
+  hitAt: __t.option(__t.timestamp()),
 });
 export type GamePlayerState = __Infer<typeof GamePlayerState>;
 

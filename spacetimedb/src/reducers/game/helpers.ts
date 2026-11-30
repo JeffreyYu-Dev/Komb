@@ -42,10 +42,8 @@ function unreadyLobby(ctx: Ctx, lobbyId: string) {
   }
 }
 
-// The win condition: the last player left in the game wins. Run this
-// whenever the number of players in a game may have changed. Saving the
-// winner on the game row is what sends every client to the end screen.
-// (There are no deaths yet, so "left in the game" means "hasn't left it".)
+// The last surviving player wins. Saving the result on the game row
+// sends every client to the end screen.
 export function checkWin(ctx: Ctx, gameId: bigint) {
   const game = ctx.db.game.id.find(gameId);
   if (!game) return;
@@ -56,9 +54,13 @@ export function checkWin(ctx: Ctx, gameId: bigint) {
     return;
   }
   // Already won: players leaving the end screen must not change the winner.
-  if (game.winnerName !== undefined || players.length > 1) return;
+  const survivors = players.filter((player) => player.health > 0);
+  if (game.winnerName !== undefined || survivors.length > 1) return;
 
-  const winnerName = ctx.db.player.id.find(players[0].id)?.username ?? "Player";
+  // An empty winner name represents a draw.
+  const winnerName = survivors.length
+    ? ctx.db.player.id.find(survivors[0].id)?.username ?? "Player"
+    : "";
   ctx.db.game.id.update({ ...game, winnerName });
   unreadyLobby(ctx, game.lobbyId);
 }

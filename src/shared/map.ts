@@ -54,6 +54,9 @@ export const SPAWNS: readonly (readonly [number, number])[] = [
 
 export const GAME = {
   playerRadius: 16,
+  maxHealth: 3,
+  knockdownMicros: 1_000_000,
+  invincibilityMicros: 3_000_000,
   playerSpeed: 180, // px/s at start
   speedStep: 30, // px/s per Roller Skates
   maxSpeed: 330,

@@ -1,4 +1,5 @@
 import Phaser from "phaser";
+import type { Timestamp } from "spacetimedb";
 import { GAME, STATS } from "../config";
 import {
   Anim,
@@ -17,6 +18,8 @@ export interface PlayerRow {
   speed: number;
   bombPower: number;
   maxBombs: number;
+  health: number;
+  hitAt?: Timestamp;
 }
 
 // How long after the last step a player keeps the walk animation going.
@@ -49,7 +52,8 @@ class Player {
   // stays empty for everyone else. Nearest arrow first.
   private aimArrows: Phaser.GameObjects.Image[] = [];
   private aimAngle = 0;
-  private isAlive: boolean = true;
+  private health: number = GAME.maxHealth;
+  private hitAtMicros = -Infinity;
 
   constructor(id: string, sprite: Phaser.GameObjects.Sprite, color: PlayerColor) {
     this.id = id;
@@ -93,8 +97,8 @@ class Player {
     return GAME.kickSpeeds[this.powerSetting - 1];
   }
 
-  getIsAlive() {
-    return this.isAlive;
+  canAct(serverNow: number) {
+    return this.health > 0 && serverNow - this.hitAtMicros >= GAME.knockdownMicros;
   }
 
   /** Copy stats from the server row; also the position for other players. */
@@ -102,6 +106,14 @@ class Player {
     this.speed = row.speed;
     this.maxBombs = row.maxBombs;
     this.bombPower = row.bombPower;
+    const tookDamage = row.health < this.health;
+    this.health = row.health;
+    this.hitAtMicros = row.hitAt ? Number(row.hitAt.microsSinceUnixEpoch) : -Infinity;
+    if (tookDamage) {
+      this.sprite.setPosition(row.x, row.y);
+      this.lastStepAt = -Infinity;
+      playFx(this.sprite.scene, "hit", row.x, row.y - 6, { depth: 4 });
+    }
     if (isMe) return;
     const dx = row.x - this.sprite.x;
     const dy = row.y - this.sprite.y;
@@ -151,10 +163,26 @@ class Player {
   }
 
   /** Pick the walk or idle (breathing) loop and keep nearer players in front. */
-  update(now: number) {
+  update(now: number, serverNow: number) {
+    const canAct = this.canAct(serverNow);
+    const elapsed = serverNow - this.hitAtMicros;
+    const flashing = canAct && elapsed < GAME.knockdownMicros + GAME.invincibilityMicros
+      && Math.floor((elapsed - GAME.knockdownMicros) / 90_000) % 2 === 0;
+    this.sprite.setAngle(canAct ? 0 : 90);
+    if (flashing) {
+      this.sprite.setTint(0xffffff).setTintMode(Phaser.TintModes.FILL);
+    } else {
+      this.sprite.clearTint().setTintMode(Phaser.TintModes.MULTIPLY);
+    }
+
     const walking = now - this.lastStepAt < WALK_GRACE_MS;
     const key = walking ? Anim.walk(this.color, this.facing) : Anim.idle(this.color, this.facing);
-    this.sprite.anims.play(key, true);
+    if (canAct) {
+      this.sprite.anims.play(key, true);
+    } else {
+      this.sprite.anims.stop();
+      this.sprite.setFrame(idleFrame(this.facing));
+    }
     this.sprite.setDepth(2 + this.sprite.y / 10_000);
 
     // One arrow per power level, in a line along the aim angle.
@@ -163,7 +191,7 @@ class Player {
     this.aimArrows.forEach((arrow, i) => {
       const distance = AIM_DISTANCE + i * AIM_SPACING;
       arrow
-        .setVisible(i < this.powerSetting)
+        .setVisible(canAct && i < this.powerSetting)
         .setPosition(
           this.sprite.x + aimX * distance,
           this.sprite.y + aimY * distance,
@@ -171,24 +199,6 @@ class Player {
         .setRotation(this.aimAngle)
         .setAlpha(this.sprite.alpha);
     });
-  }
-
-  /** Caught in a blast. There is no death yet: a burst of stars and a white flash. */
-  hit(scene: Phaser.Scene) {
-    playFx(scene, "hit", this.sprite.x, this.sprite.y - 6, { depth: 4 });
-    const flash = (on: boolean) =>
-      on
-        ? this.sprite.setTint(0xffffff).setTintMode(Phaser.TintModes.FILL)
-        : this.sprite.clearTint().setTintMode(Phaser.TintModes.MULTIPLY);
-    flash(true);
-    scene.time.addEvent({
-      delay: 70,
-      repeat: 5,
-      callback: () => {
-        if (this.sprite.active) flash(this.sprite.tintMode !== Phaser.TintModes.FILL);
-      },
-    });
-    scene.time.delayedCall(70 * 6 + 10, () => this.sprite.active && flash(false));
   }
 
   destroy() {

@@ -17,4 +17,6 @@ export default __t.row({
   speed: __t.f32(),
   bombPower: __t.u8().name("bomb_power"),
   maxBombs: __t.u8().name("max_bombs"),
+  health: __t.u8(),
+  hitAt: __t.option(__t.timestamp()).name("hit_at"),
 });

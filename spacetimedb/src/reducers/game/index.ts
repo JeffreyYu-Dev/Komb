@@ -28,6 +28,11 @@ import {
 } from "@/shared/map";
 import { blast, bombPosition, isInKickCone } from "@/shared/physics";
 
+function canAct(player: { health: number; hitAt?: Timestamp }, now: Timestamp) {
+  return player.health > 0 &&
+    (!player.hitAt || micros(now) - micros(player.hitAt) >= GAME.knockdownMicros);
+}
+
 /** (x, y) scaled to length 1, or null if it is (nearly) zero. */
 function unit(x: number, y: number) {
   const len = Math.hypot(x, y);
@@ -95,6 +100,8 @@ export const startGame = spacetimedb.reducer((ctx) => {
       speed: STATS.speed.base,
       bombPower: STATS.bombPower.base,
       maxBombs: STATS.maxBombs.base,
+      health: GAME.maxHealth,
+      hitAt: undefined,
     });
   });
 
@@ -140,6 +147,8 @@ export const movePlayer = spacetimedb.reducer(
       throw new SenderError("You are not in a game");
     }
 
+    if (!canAct(gp, ctx.timestamp)) return;
+
     let next = {
       ...gp,
       x: Math.min(Math.max(x, 0), WORLD_W),
@@ -164,6 +173,8 @@ export const placeBomb = spacetimedb.reducer((ctx) => {
   if (!gp) {
     throw new SenderError("You are not in a game");
   }
+
+  if (!canAct(gp, ctx.timestamp)) return;
 
   let mine = 0;
   for (const b of ctx.db.gameBomb.gameId.filter(gp.gameId)) {
@@ -215,6 +226,8 @@ export const kickBomb = spacetimedb.reducer(
     if (!gp) {
       throw new SenderError("You are not in a game");
     }
+    if (!canAct(gp, ctx.timestamp)) return;
+
     const bomb = ctx.db.gameBomb.scheduledId.find(bombId);
     if (!bomb || bomb.gameId !== gp.gameId) {
       throw new SenderError("Bomb not found");
@@ -259,7 +272,7 @@ export const kickBomb = spacetimedb.reducer(
 );
 
 // Runs at a bomb's explodeAt (its row is the schedule). Clients draw the
-// blast themselves; the server only breaks boxes and drops powerups.
+// blast themselves; the server resolves damage, boxes and powerups.
 // SpacetimeDB deletes the bomb row after this returns.
 export const explodeBomb = spacetimedb.reducer(
   { onSchedule: gameBomb },
@@ -268,7 +281,8 @@ export const explodeBomb = spacetimedb.reducer(
     if (!ctx.sender.equals(ctx.databaseIdentity)) {
       throw new SenderError("Bombs explode on their own");
     }
-    if (!ctx.db.game.id.find(bomb.gameId)) return;
+    const game = ctx.db.game.id.find(bomb.gameId);
+    if (!game || game.winnerName !== undefined) return;
 
     // Use explodeAt rather than ctx.timestamp (the scheduler may run a few
     // ms late), so the server agrees with what clients computed.
@@ -283,6 +297,20 @@ export const explodeBomb = spacetimedb.reducer(
     const hit = blast(toTile(pos.x), toTile(pos.y), bomb.power, (c, r) =>
       boxes.has(boxKey(c, r)),
     );
+    const blastCells = new Set(hit.cells.map(([col, row]) => boxKey(col, row)));
+    const now = micros(ctx.timestamp);
+    let eliminated = false;
+    for (const player of [...ctx.db.gamePlayer.gameId.filter(bomb.gameId)]) {
+      if (player.health === 0) continue;
+      if (player.hitAt &&
+          now - micros(player.hitAt) < GAME.knockdownMicros + GAME.invincibilityMicros) continue;
+      if (!blastCells.has(boxKey(toTile(player.x), toTile(player.y)))) continue;
+
+      const health = player.health - 1;
+      ctx.db.gamePlayer.id.update({ ...player, health, hitAt: ctx.timestamp });
+      if (health === 0) eliminated = true;
+    }
+    if (eliminated) checkWin(ctx, bomb.gameId);
     if (hit.boxes.length === 0) return;
 
     // Removing boxes changes how rolling bombs bounce from now on. Restart
