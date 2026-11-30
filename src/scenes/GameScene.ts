@@ -54,7 +54,7 @@ const POWERUP_FX = {
 } as const;
 type PowerupFx = (typeof POWERUP_FX)[keyof typeof POWERUP_FX];
 
-const MOVE_SEND_MS = 50;
+const MOVE_SEND_MS = 10;
 /** Number keys for power settings 1, 2 and 3 (Phaser's key names). */
 const POWER_KEYS = ["ONE", "TWO", "THREE"] as const;
 const KICK_REACH = GAME.playerRadius + GAME.bombRadius + GAME.kickReach;
