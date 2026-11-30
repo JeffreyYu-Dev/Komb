@@ -7,6 +7,7 @@ import {
   upsertPlayer,
   validateUsername,
 } from "./helpers";
+import { runningGame } from "@/reducers/game/helpers";
 import { config } from "@/config";
 
 export const createLobby = spacetimedb.reducer(
@@ -56,7 +57,7 @@ export const joinLobby = spacetimedb.reducer(
     if (!lobby) {
       throw new SenderError("Lobby not found");
     }
-    if (ctx.db.game.lobbyId.find(code)) {
+    if (runningGame(ctx, code)) {
       throw new SenderError("This lobby is in a game right now");
     }
     if (
@@ -87,7 +88,7 @@ export const toggleReady = spacetimedb.reducer((ctx) => {
     throw new SenderError("You are not in a lobby");
   }
 
-  if (ctx.db.game.lobbyId.find(lobbyPlayer.lobbyId)) {
+  if (runningGame(ctx, lobbyPlayer.lobbyId)) {
     throw new SenderError("The game has already started");
   }
 

@@ -37,6 +37,7 @@ export const Game = __t.object("Game", {
   id: __t.u64(),
   lobbyId: __t.string(),
   startedAt: __t.timestamp(),
+  winnerName: __t.option(__t.string()),
 });
 export type Game = __Infer<typeof Game>;
 
@@ -161,6 +162,7 @@ export type MyGameBoxes = __Infer<typeof MyGameBoxes>;
 export const MyGameInfo = __t.object("MyGameInfo", {
   id: __t.u64(),
   startedAt: __t.timestamp(),
+  winnerName: __t.option(__t.string()),
 });
 export type MyGameInfo = __Infer<typeof MyGameInfo>;
 

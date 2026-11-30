@@ -1,6 +1,12 @@
 import Phaser from "phaser";
 import type { Identity } from "spacetimedb";
-import { SceneKeys, fadeIn, onResize, switchScene } from "./keys";
+import {
+  SceneKeys,
+  fadeIn,
+  onResize,
+  sceneForGame,
+  switchScene,
+} from "./keys";
 import { net } from "../net";
 import Bomb from "../entities/Bomb";
 import Player from "../entities/Player";
@@ -54,7 +60,7 @@ const KICK_REACH = GAME.playerRadius + GAME.bombRadius + GAME.kickReach;
 // Kick debugging: draws the facing and kick directions and logs each kick.
 // Yellow = the way you face (aimAngle). Red = where the bomb would go if you
 // kicked now (bomb -> cursor). Green = the last kick actually sent.
-const DEBUG_KICK = true;
+const DEBUG_KICK = false;
 const DEBUG_LINE = 120; // px
 const DEBUG_LAST_KICK_MS = 1500;
 
@@ -144,11 +150,13 @@ export class GameScene extends Phaser.Scene {
     // and put the frame around it.
     onResize(this, (w, h) => this.layout(w, h));
 
-    // The server decides when the game is over (host ends it, or too few
-    // players are left). When our my_game row goes away, return to the lobby.
+    // The server decides when the game is over. If someone won, go to the end
+    // screen; if our my_game row is gone (we left, or the host ended the
+    // game), go back to the lobby.
     const onChange = () => {
-      if (net.synced && !net.game()) {
-        switchScene(this, SceneKeys.Lobby);
+      const scene = sceneForGame();
+      if (net.synced && scene !== SceneKeys.Game) {
+        switchScene(this, scene);
         return;
       }
       this.syncFromServer();

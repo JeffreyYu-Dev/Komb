@@ -1,5 +1,11 @@
 import Phaser from "phaser";
-import { SceneKeys, fadeIn, switchScene } from "./keys";
+import {
+  SceneKeys,
+  fadeIn,
+  sceneForGame,
+  switchScene,
+  type SceneKey,
+} from "./keys";
 import { MAX_PLAYERS, MIN_PLAYERS, net } from "../net";
 import { fadeOverlay, h, mountOverlay } from "../ui/dom";
 import { ART_BASE, addBackdrop, playerColor, preloadArt } from "./art";
@@ -60,15 +66,16 @@ export class LobbyScene extends Phaser.Scene {
 
   }
 
-  private goTo(key: typeof SceneKeys.Menu | typeof SceneKeys.Game) {
+  private goTo(key: SceneKey) {
     fadeOverlay(this.root);
     switchScene(this, key);
   }
 
   // Pick the view that matches server state, then refresh it.
   private sync() {
-    if (net.game()) {
-      this.goTo(SceneKeys.Game);
+    const scene = sceneForGame();
+    if (scene !== SceneKeys.Lobby) {
+      this.goTo(scene);
       return;
     }
 

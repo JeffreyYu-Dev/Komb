@@ -13,4 +13,5 @@ import {
 export default __t.row({
   id: __t.u64().primaryKey(),
   startedAt: __t.timestamp().name("started_at"),
+  winnerName: __t.option(__t.string()).name("winner_name"),
 });

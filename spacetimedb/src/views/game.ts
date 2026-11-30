@@ -4,6 +4,8 @@ import spacetimedb from "@/db/tables";
 const MyGameInfo = t.row("MyGameInfo", {
   id: t.u64().primaryKey(),
   startedAt: t.timestamp(),
+  // Set once someone has won: time to show the end screen.
+  winnerName: t.option(t.string()),
 });
 
 const GamePlayerState = t.row("GamePlayerState", {
@@ -59,7 +61,13 @@ export const myGame = spacetimedb.view(
     if (!gp) return [];
     const game = ctx.db.game.id.find(gp.gameId);
     if (!game) return [];
-    return [{ id: game.id, startedAt: game.startedAt }];
+    return [
+      {
+        id: game.id,
+        startedAt: game.startedAt,
+        winnerName: game.winnerName,
+      },
+    ];
   },
 );
 
@@ -140,9 +148,11 @@ export const activeGames = spacetimedb.anonymousView(
   { name: "active_games", public: true },
   t.array(ActiveGameInfo),
   (ctx) =>
-    [...ctx.db.game.iter()].map((g) => ({
-      id: g.id,
-      playerCount: [...ctx.db.gamePlayer.gameId.filter(g.id)].length,
-      startedAt: g.startedAt,
-    })),
+    [...ctx.db.game.iter()]
+      .filter((g) => g.winnerName === undefined) // skip finished games
+      .map((g) => ({
+        id: g.id,
+        playerCount: [...ctx.db.gamePlayer.gameId.filter(g.id)].length,
+        startedAt: g.startedAt,
+      })),
 );

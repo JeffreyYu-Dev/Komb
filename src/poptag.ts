@@ -5,6 +5,7 @@ import "./net";
 import { MenuScene } from "./scenes/MenuScene";
 import { LobbyScene } from "./scenes/LobbyScene";
 import { GameScene } from "./scenes/GameScene";
+import { EndScene } from "./scenes/EndScene";
 
 const config: Phaser.Types.Core.GameConfig = {
   type: Phaser.AUTO,
@@ -21,7 +22,7 @@ const config: Phaser.Types.Core.GameConfig = {
     mode: Phaser.Scale.RESIZE,
   },
   // The first scene in the list starts automatically.
-  scene: [MenuScene, LobbyScene, GameScene],
+  scene: [MenuScene, LobbyScene, GameScene, EndScene],
 };
 
 // Canvas text can't wait for a web font, so load the pixel font first (but

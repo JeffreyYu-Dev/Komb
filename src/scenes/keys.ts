@@ -1,5 +1,6 @@
 import Phaser from "phaser";
 import { screen } from "../config";
+import { net } from "../net";
 import { FONT, INK, Tex, type ButtonVariant } from "./art";
 
 // Scene keys in one place, so a typo is a compile error instead of a blank screen.
@@ -7,9 +8,18 @@ export const SceneKeys = {
   Menu: "MenuScene",
   Lobby: "LobbyScene",
   Game: "GameScene",
+  End: "EndScene",
 } as const;
 
 export type SceneKey = (typeof SceneKeys)[keyof typeof SceneKeys];
+
+// The scene that matches the server's game state: no game, playing, or won.
+// Lobby, Game and End all follow this, so every client switches together.
+export function sceneForGame() {
+  const game = net.game();
+  if (!game) return SceneKeys.Lobby;
+  return game.winnerName === undefined ? SceneKeys.Game : SceneKeys.End;
+}
 
 // Scenes currently fading out to another scene.
 const leaving = new WeakSet<Phaser.Scene>();

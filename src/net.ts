@@ -75,6 +75,7 @@ for (const table of [
   table.onDelete(emit);
 }
 conn.db.myLobbyMembers.onUpdate(emit);
+conn.db.myGame.onUpdate(emit); // someone won
 conn.db.myGamePlayers.onUpdate(emit);
 conn.db.activeGames.onUpdate(emit);
 conn.db.myGameBombs.onUpdate(emit);

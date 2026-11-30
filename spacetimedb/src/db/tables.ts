@@ -43,6 +43,9 @@ const game = table(
     // the lobby playing this game; a lobby has at most one game at a time
     lobbyId: t.string().unique(),
     startedAt: t.timestamp(),
+    // Set once someone has won (see checkWin). A finished game stays until
+    // its players leave the end screen or the lobby starts a new game.
+    winnerName: t.option(t.string()).default(undefined),
   },
 );
 

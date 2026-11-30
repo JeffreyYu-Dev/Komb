@@ -1,7 +1,16 @@
 import { t, SenderError } from "spacetimedb/server";
 import { ScheduleAt, Timestamp } from "spacetimedb";
 import spacetimedb, { gameBomb } from "@/db/tables";
-import { WORLD_H, WORLD_W, endGame, gameSolid, micros, removeFromGame } from "./helpers";
+import {
+  WORLD_H,
+  WORLD_W,
+  checkWin,
+  endGame,
+  gameSolid,
+  micros,
+  removeFromGame,
+  runningGame,
+} from "./helpers";
 import { config } from "@/config";
 import {
   COLS,
@@ -37,7 +46,7 @@ export const startGame = spacetimedb.reducer((ctx) => {
   if (!lobby || !lobby.host.equals(ctx.sender)) {
     throw new SenderError("Only the host can start the game");
   }
-  if (ctx.db.game.lobbyId.find(lobby.code)) {
+  if (runningGame(ctx, lobby.code)) {
     throw new SenderError("The game has already started");
   }
 
@@ -54,10 +63,15 @@ export const startGame = spacetimedb.reducer((ctx) => {
     throw new SenderError("Everyone must be ready to start");
   }
 
+  // Clear the lobby's last game if it is finished but still around.
+  const finished = ctx.db.game.lobbyId.find(lobby.code);
+  if (finished) endGame(ctx, finished.id);
+
   const game = ctx.db.game.insert({
     id: 0n,
     lobbyId: lobby.code,
     startedAt: ctx.timestamp,
+    winnerName: undefined,
   });
 
   // Boxes from the shared map.
@@ -83,6 +97,9 @@ export const startGame = spacetimedb.reducer((ctx) => {
       maxBombs: STATS.maxBombs.base,
     });
   });
+
+  // Starting alone wins straight away (for now).
+  checkWin(ctx, game.id);
 });
 
 // Host ends the game early; everyone goes back to the lobby.
@@ -101,8 +118,8 @@ export const endGameEarly = spacetimedb.reducer((ctx) => {
   endGame(ctx, gp.gameId);
 });
 
-// Leave the match but stay in the lobby (the game's Exit button). The game
-// ends for everyone if too few players are left.
+// Leave the match but stay in the lobby (the game's Exit button, and the end
+// screen's Lobby button). If one player is left in the match, they win.
 export const leaveGame = spacetimedb.reducer((ctx) => {
   if (!ctx.db.gamePlayer.id.find(ctx.sender)) {
     throw new SenderError("You are not in a game");
