@@ -95,6 +95,43 @@ export function circleFits(x: number, y: number, r: number, isSolid: IsSolid) {
   return !hitsSolid(x, y, r, isSolid);
 }
 
+/** Move along each axis, with a small sideways adjustment at tile corners. */
+export function movePlayerCircle(
+  x: number,
+  y: number,
+  dx: number,
+  dy: number,
+  radius: number,
+  isSolid: IsSolid,
+) {
+  const fits = (x: number, y: number) => circleFits(x, y, radius, isSolid);
+  const startX = x;
+  const startY = y;
+
+  if (dx && fits(x + dx, y)) x += dx;
+  if (dy && fits(x, y + dy)) y += dy;
+
+  // Ordinary wall sliding already works when either axis can advance.
+  if (x !== startX || y !== startY || Boolean(dx) === Boolean(dy)) {
+    return { x, y };
+  }
+
+  // A tile corner can block forward movement even when the player is only
+  // a fraction of a pixel out of alignment with the opening.
+  const offsets = [0.5, -0.5, 1, -1, 1.5, -1.5, 2, -2, 2.5, -2.5,
+    3, -3, 3.5, -3.5, 4, -4, 4.5, -4.5, 5, -5];
+  for (const offset of offsets) {
+    if (dx && fits(x, y + offset) && fits(x + dx, y + offset)) {
+      return { x: x + dx, y: y + offset };
+    }
+    if (dy && fits(x + offset, y) && fits(x + offset, y + dy)) {
+      return { x: x + offset, y: y + dy };
+    }
+  }
+
+  return { x, y };
+}
+
 export interface Blast {
   /** Tiles the fire covers, including the bomb's own tile. */
   cells: [number, number][];
