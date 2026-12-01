@@ -9,7 +9,10 @@
     "check:shared": "diff -r src/shared spacetimedb/src/shared && echo 'shared files match'",
     "spacetime:generate": "spacetime generate --lang typescript --out-dir src/module_bindings --module-path spacetimedb",
     "spacetime:publish:local": "spacetime publish --module-path spacetimedb --server local",
-    "spacetime:publish": "spacetime publish --module-path spacetimedb --server maincloud"
+    "spacetime:publish": "spacetime publish --module-path spacetimedb --server maincloud",
+    "loadtest": "bun loadtest/bots.ts",
+    "monitoring:up": "docker compose -f loadtest/docker-compose.yml up -d",
+    "monitoring:down": "docker compose -f loadtest/docker-compose.yml down"
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.3.5",

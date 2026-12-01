@@ -1,0 +1,47 @@
+# Monitoring for Poptag load tests: Prometheus + Grafana.
+#
+#   docker compose -f loadtest/docker-compose.yml up -d
+#   open http://localhost:3001   (Grafana, no login needed; admin/admin to edit)
+#
+# Prometheus scrapes two things on your machine (via host.docker.internal):
+#   - SpacetimeDB's own metrics   http://<host>:3000/v1/metrics  (`spacetime start`)
+#   - the bot load generator      http://<host>:9464/metrics     (`bun loadtest/bots.ts`)
+name: poptag-monitoring
+
+services:
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.retention.time=7d
+      - --web.enable-lifecycle
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    ports:
+      - "127.0.0.1:9090:9090"
+    extra_hosts:
+      - "host.docker.internal:host-gateway" # needed on Linux; harmless on macOS
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana:12.1.0
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: admin
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/poptag.json
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    ports:
+      - "127.0.0.1:3001:3000" # 3000 is SpacetimeDB's
+    depends_on:
+      - prometheus
+    restart: unless-stopped
+
+volumes:
+  prometheus-data:
+  grafana-data:

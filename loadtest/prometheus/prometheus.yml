@@ -1,0 +1,17 @@
+global:
+  scrape_interval: 5s
+  evaluation_interval: 5s
+
+scrape_configs:
+  # SpacetimeDB server (local `spacetime start`). Reducer timings, transactions,
+  # subscription work, bytes sent, queue lengths, V8 heap, memory.
+  - job_name: spacetimedb
+    metrics_path: /v1/metrics
+    static_configs:
+      - targets: ["host.docker.internal:3000"]
+
+  # The bot load generator (loadtest/bots.ts). Client-side view: reducer round
+  # trips, position fan-out latency, connects, errors.
+  - job_name: poptag-bots
+    static_configs:
+      - targets: ["host.docker.internal:9464"]
