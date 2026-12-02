@@ -14,31 +14,67 @@ export { GAME, POWERUPS, STATS, TILE };
 
 // ---------- Connection ----------
 
-// Connects to the database from .env (VITE_SPACETIMEDB_HOST /
+/** Which server the game talks to. Same game, same scenes, either way. */
+export enum Backend {
+  /** The SpacetimeDB module in spacetimedb/. */
+  SpacetimeDB = "spacetimedb",
+  /** The FastAPI + SQLite server in sql_server/ (JSON over WebSocket). */
+  Sql = "sql",
+}
+
+// Picked with ?backend=sql (or VITE_BACKEND=sql in .env); SpacetimeDB by
+// default. Open one tab of each to compare them side by side.
+//
+// SpacetimeDB connects to the database from .env (VITE_SPACETIMEDB_HOST /
 // VITE_SPACETIMEDB_DB_NAME) by default. Override with URL params:
 //   ?local                      -> ws://localhost:3000, poptag
 //   ?host=ws://...&db=some-db   -> anything else
+// The SQL server is ws://localhost:8000/ws by default (VITE_SQL_URL, or
+// ?sql=ws://...).
 const params = new URLSearchParams(location.search);
 const local = params.has("local");
 
-const host =
-  params.get("host") ??
-  (local
-    ? "ws://localhost:3000"
-    : (import.meta.env.VITE_SPACETIMEDB_HOST ??
-      "https://maincloud.spacetimedb.com"));
+export const backend: Backend =
+  (params.get("backend") ?? import.meta.env.VITE_BACKEND) === Backend.Sql
+    ? Backend.Sql
+    : Backend.SpacetimeDB;
 
-const db =
-  params.get("db") ??
-  (local ? "poptag" : (import.meta.env.VITE_SPACETIMEDB_DB_NAME ?? "poptag"));
+function connectionFor(which: Backend) {
+  switch (which) {
+    case Backend.SpacetimeDB: {
+      const host =
+        params.get("host") ??
+        (local
+          ? "ws://localhost:3000"
+          : (import.meta.env.VITE_SPACETIMEDB_HOST ??
+            "https://maincloud.spacetimedb.com"));
+      const db =
+        params.get("db") ??
+        (local
+          ? "poptag"
+          : (import.meta.env.VITE_SPACETIMEDB_DB_NAME ?? "poptag"));
+      return { backend: which, host, db };
+    }
+    case Backend.Sql: {
+      const host =
+        params.get("sql") ??
+        import.meta.env.VITE_SQL_URL ??
+        "ws://localhost:8000/ws";
+      return { backend: which, host, db: "sqlite" };
+    }
+  }
+}
+
+const { host, db } = connectionFor(backend);
 
 export const connection = {
+  backend,
   host,
   db,
   // Kept in sessionStorage, not localStorage: each tab is its own player
   // (handy for testing with several tabs), but a refresh keeps the same
   // identity, so you land back in your lobby within the disconnect grace.
-  tokenKey: `${host}/${db}/auth_token`,
+  tokenKey: `${backend}/${host}/${db}/auth_token`,
   // Kept in localStorage, so every tab remembers the last name you typed.
   usernameKey: "poptag/username",
 } as const;
@@ -138,6 +174,12 @@ export const controls = {
     bomb: "SPACE",
     kick: "E",
   },
-  /** Send our position to the server at most this often, in ms. */
+  /**
+   * Send our position to the server at most this often, in ms (50 = 20/s).
+   * Independent of frame rate: other clients smooth between updates (see
+   * RemoteMotion). Lower = fresher positions for hits and kicks, but every
+   * send is a server transaction pushed to everyone in the game. Kicks and
+   * stopping send right away regardless.
+   */
   moveSendMs: 50,
 } as const;
