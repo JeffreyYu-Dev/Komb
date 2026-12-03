@@ -53,6 +53,8 @@ export const SPAWNS: readonly (readonly [number, number])[] = [
 ];
 
 export const GAME = {
+  /** Time from the start of a game until players can move. */
+  countdownMicros: 3_000_000,
   playerRadius: 16,
   maxHealth: 3,
   knockdownMicros: 1_000_000,

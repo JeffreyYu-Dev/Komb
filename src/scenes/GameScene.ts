@@ -56,6 +56,8 @@ const POWERUP_FX = {
 type PowerupFx = (typeof POWERUP_FX)[keyof typeof POWERUP_FX];
 
 const MOVE_SEND_MS = 10;
+/** How long the final knockout plays before the results come up. */
+const RESULTS_DELAY_MS = 1200;
 /** Number keys for power settings 1, 2 and 3 (Phaser's key names). */
 const POWER_KEYS = ["ONE", "TWO", "THREE"] as const;
 const KICK_REACH = GAME.playerRadius + GAME.bombRadius + GAME.kickReach;
@@ -93,8 +95,13 @@ export class GameScene extends Phaser.Scene {
     players: HTMLElement;
     count: HTMLElement;
     out: HTMLElement;
+    countdown: HTMLElement;
     stats: Record<"bombs" | "radius" | "speed", HTMLElement>;
   } | null = null;
+
+  // Set once the server has picked a winner: controls stop and the results
+  // panel comes up over the arena.
+  private finished = false;
 
   // Boxes the server says are still standing ("col,row").
   private boxes = new Set<string>();
@@ -124,6 +131,7 @@ export class GameScene extends Phaser.Scene {
     this.boxes = new Set();
     this.isSolid = solidWith(this.boxes);
     this.lastSent = { x: NaN, y: NaN, at: 0, resting: false };
+    this.finished = false;
 
     this.createTilemap();
     this.lastKick = null;
@@ -155,9 +163,9 @@ export class GameScene extends Phaser.Scene {
     // and put the frame around it.
     onResize(this, (w, h) => this.layout(w, h));
 
-    // The server decides when the game is over. If someone won, go to the end
-    // screen; if our my_game row is gone (we left, or the host ended the
-    // game), go back to the lobby.
+    // The server decides when the game is over. If someone won, show the
+    // results over the arena; if our my_game row is gone (we left, or the
+    // host ended the game), go back to the lobby.
     const onChange = () => {
       const scene = sceneForGame();
       if (net.synced && scene !== SceneKeys.Game) {
@@ -165,6 +173,10 @@ export class GameScene extends Phaser.Scene {
         return;
       }
       this.syncFromServer();
+      const game = net.game();
+      if (game && game.winnerName !== undefined && !this.finished) {
+        this.finish(game.winnerName);
+      }
     };
     const off = net.onChange(onChange);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, off);
@@ -260,7 +272,14 @@ export class GameScene extends Phaser.Scene {
       h("div", { class: "text-2xl font-bold" }, "You're out!"),
       h("div", { class: "text-sm font-bold text-muted" }, "Watching the rest of the match"),
     );
-    const frame = h("div", { class: "px-frame pointer-events-none absolute" }, out);
+    // 3, 2, 1, GO! over the arena while the game starts (see updateCountdown).
+    const countdown = h("div", { class: "results-title countdown hidden" });
+    const frame = h(
+      "div",
+      { class: "px-frame pointer-events-none absolute" },
+      out,
+      h("div", { class: "absolute inset-0 grid place-items-center" }, countdown),
+    );
     const count = h("span", { class: "text-sm font-bold text-muted" });
     const players = h("ul", { class: "-mx-3 divide-y-[3px] divide-parchment-dark border-y-[3px] border-parchment-dark" });
 
@@ -308,7 +327,7 @@ export class GameScene extends Phaser.Scene {
     const root = h("div", { class: "absolute inset-0" }, frame, sidebar, bar);
     document.getElementById("ui")!.append(root);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => root.remove());
-    this.ui = { frame, sidebar, bar, players, count, out, stats };
+    this.ui = { frame, sidebar, bar, players, count, out, countdown, stats };
   }
 
   /**
@@ -420,13 +439,203 @@ export class GameScene extends Phaser.Scene {
     );
 
     const myRow = rows.find((row) => net.isMe(row.id));
-    this.ui.out.classList.toggle("hidden", !myRow || myRow.health > 0);
+    this.ui.out.classList.toggle("hidden", !myRow || myRow.health > 0 || this.finished);
 
     if (this.me) {
       this.ui.stats.bombs.textContent = String(this.me.getMaxBomb());
       this.ui.stats.radius.textContent = String(this.me.getBombPower());
       this.ui.stats.speed.textContent = String(speedLevel(this.me.getSpeed()));
     }
+  }
+
+  // ---------- start countdown ----------
+
+  /** True once the start countdown is over (the server enforces the same). */
+  private hasStarted(now: number) {
+    const game = net.game();
+    return !!game && now >= Number(game.startedAt.microsSinceUnixEpoch) + GAME.countdownMicros;
+  }
+
+  /** Show 3, 2, 1, then GO! for a moment, then nothing. */
+  private updateCountdown(now: number) {
+    const el = this.ui?.countdown;
+    const game = net.game();
+    if (!el || !game) return;
+    const left = Number(game.startedAt.microsSinceUnixEpoch) + GAME.countdownMicros - now;
+    const text = left > 0 ? String(Math.ceil(left / 1_000_000)) : left > -700_000 ? "GO!" : "";
+    if (el.textContent === text) return;
+    el.textContent = text;
+    el.classList.toggle("hidden", text === "");
+    el.classList.toggle("countdown-go", text === "GO!");
+    // Restart the pop animation for each new number.
+    el.style.animation = "none";
+    void el.offsetWidth;
+    el.style.animation = "";
+  }
+
+  // ---------- results ----------
+
+  /**
+   * The game is won (or drawn). Stop the controls, let the last knockout
+   * play, then show the results. The table is a snapshot of this moment:
+   * players who leave the results screen afterwards stay in it.
+   */
+  private finish(winnerName: string) {
+    this.finished = true;
+    this.kickZone.setVisible(false);
+    const members = net.members();
+    const rows = net.gamePlayers();
+    this.time.delayedCall(RESULTS_DELAY_MS, () => this.showResults(winnerName, rows, members));
+  }
+
+  private showResults(
+    winnerName: string,
+    rows: ReturnType<typeof net.gamePlayers>,
+    members: ReturnType<typeof net.members>,
+  ) {
+    if (!this.ui) return;
+    const draw = winnerName === "";
+
+    // Survivors first, then whoever was knocked out last. Players knocked
+    // out by the same blast share a place.
+    const outAt = (r: (typeof rows)[number]) =>
+      r.health > 0 ? Infinity : r.hitAt ? Number(r.hitAt.microsSinceUnixEpoch) : 0;
+    const sorted = [...rows].sort(
+      (a, b) => outAt(b) - outAt(a) || b.kills - a.kills || b.hits - a.hits,
+    );
+    const places: number[] = [];
+    sorted.forEach((r, i) => {
+      places.push(i > 0 && outAt(r) === outAt(sorted[i - 1]) ? places[i - 1] : i + 1);
+    });
+    type Result = "win" | "lose" | "draw";
+    const resultOf = (place: number): Result =>
+      place === 1 ? (draw ? "draw" : "win") : "lose";
+
+    const myIndex = sorted.findIndex((r) => net.isMe(r.id));
+    const mine: Result = myIndex >= 0 ? resultOf(places[myIndex]) : draw ? "draw" : "lose";
+    const TITLE: Record<Result, string> = { win: "WIN!!", lose: "LOSE!!", draw: "DRAW!!" };
+    const CHIP: Record<Result, string> = {
+      win: "bg-leaf text-parchment-light",
+      lose: "bg-berry text-parchment-light",
+      draw: "bg-sky text-parchment-light",
+    };
+
+    const GRID = "grid grid-cols-[2.5rem_4.5rem_minmax(0,1fr)_3.5rem_3.5rem_4.5rem] items-center gap-x-2";
+    const cell = (text: string | number) => h("span", { class: "text-center text-xl font-bold tabular-nums" }, String(text));
+
+    const header = h(
+      "div",
+      { class: `${GRID} px-2 pb-1 text-xs font-bold uppercase tracking-wide text-muted` },
+      h("span", { class: "text-center" }, "#"),
+      h("span", {}, ""),
+      h("span", {}, "Player"),
+      h("span", { class: "text-center", title: "Players knocked out" }, "KOs"),
+      h("span", { class: "text-center", title: "Hearts taken from others" }, "Hits"),
+      h("span", { class: "text-center" }, "Hearts"),
+    );
+
+    const list = sorted.map((row, i) => {
+      const member = members.find((m) => m.id.isEqual(row.id));
+      const isMe = net.isMe(row.id);
+      const color = playerColor(row.id, members);
+      const result = resultOf(places[i]);
+      const li = h(
+        "li",
+        {
+          class: `results-row ${GRID} border-[3px] px-2 py-1 ${
+            isMe ? "border-ink bg-sun-bright/70" : "border-transparent"
+          }`,
+        },
+        h(
+          "span",
+          { class: "mx-auto grid size-8 place-items-center border-2 border-ink bg-parchment-light text-lg font-bold" },
+          String(places[i]),
+        ),
+        h(
+          "span",
+          { class: `border-2 border-ink py-0.5 text-center text-sm font-bold uppercase ${CHIP[result]}` },
+          result,
+        ),
+        h(
+          "span",
+          { class: "flex min-w-0 items-center gap-2" },
+          h("img", {
+            src: `${ART_BASE}players/portrait_${color}.png`,
+            alt: "",
+            class: `pixelated size-10 shrink-0 ${row.health === 0 ? "grayscale" : ""}`,
+          }),
+          h("span", { class: "truncate text-lg font-bold" }, member?.username ?? "Player"),
+          isMe && h("span", { class: "shrink-0 text-sm text-muted" }, "(you)"),
+        ),
+        cell(row.kills),
+        cell(row.hits),
+        h(
+          "span",
+          { class: "flex justify-center gap-0.5" },
+          ...Array.from({ length: GAME.maxHealth }, (_, k) =>
+            h("img", {
+              src: `${ART_BASE}ui/heart_${k < row.health ? "full" : "empty"}.png`,
+              alt: "",
+              class: "pixelated h-3 w-[14px]",
+            }),
+          ),
+        ),
+      );
+      li.style.animationDelay = `${250 + i * 90}ms`;
+      return li;
+    });
+
+    let leaving = false;
+    const lobby = h(
+      "button",
+      {
+        class: "px-btn px-btn-primary",
+        on: {
+          click: async () => {
+            // Leave the finished game; the scene switches back to the lobby
+            // when the server drops our my_game row.
+            if (leaving) return;
+            leaving = true;
+            lobby.disabled = true;
+            const err = await net.call((c) => c.reducers.leaveGame({}));
+            if (err) {
+              console.warn("leaveGame:", err);
+              leaving = false;
+              lobby.disabled = false;
+            }
+          },
+        },
+      },
+      h("img", { src: `${ART_BASE}ui/icon_back.png`, alt: "" }),
+      "Back to lobby",
+    );
+
+    const subtitle = draw
+      ? "Nobody made it out standing"
+      : mine === "win"
+        ? "Last one standing!"
+        : `${winnerName} wins the round`;
+
+    const overlay = h(
+      "div",
+      {
+        class:
+          "results-backdrop pointer-events-auto absolute inset-0 flex flex-col items-center overflow-y-auto bg-ink/55 p-4 [&>*]:shrink-0",
+      },
+      h("div", { class: "flex-1" }),
+      h("h1", { class: `results-title results-title-${mine}` }, TITLE[mine]),
+      h("p", { class: "results-sub mb-3 text-xl font-bold text-parchment-light" }, subtitle),
+      h(
+        "div",
+        { class: "results-panel px-panel w-full max-w-[680px] text-ink" },
+        header,
+        h("ul", { class: "flex flex-col gap-1" }, ...list),
+        h("div", { class: "flex justify-center pt-3" }, lobby),
+      ),
+      h("div", { class: "flex-1" }),
+    );
+    this.ui.frame.append(overlay);
+    this.ui.out.classList.add("hidden");
   }
 
   // ---------- server state -> scene ----------
@@ -721,8 +930,10 @@ export class GameScene extends Phaser.Scene {
 
   update(time: number, delta: number) {
     const now = net.serverNowMicros();
-    this.kickZone.setVisible(this.me?.canAct(now) ?? false);
-    if (this.me?.canAct(now)) {
+    this.updateCountdown(now);
+    const canAct = !this.finished && this.hasStarted(now) && (this.me?.canAct(now) ?? false);
+    this.kickZone.setVisible(canAct);
+    if (this.me && canAct) {
       const kicking = Phaser.Input.Keyboard.JustDown(this.keys.E);
       this.moveMe(delta, kicking);
       const { x, y } = this.me.getSprite();

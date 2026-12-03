@@ -84,6 +84,10 @@ const gamePlayer = table(
     maxBombs: t.u8().default(1),
     health: t.u8().default(GAME.maxHealth),
     hitAt: t.option(t.timestamp()).default(undefined),
+    // Results-screen stats. kills: players this one knocked out.
+    // hits: hearts this one took off other players.
+    kills: t.u8().default(0),
+    hits: t.u8().default(0),
   },
 );
 

@@ -19,4 +19,6 @@ export default __t.row({
   maxBombs: __t.u8().name("max_bombs"),
   health: __t.u8(),
   hitAt: __t.option(__t.timestamp()).name("hit_at"),
+  kills: __t.u8(),
+  hits: __t.u8(),
 });

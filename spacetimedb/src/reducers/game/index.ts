@@ -1,4 +1,4 @@
-import { t, SenderError } from "spacetimedb/server";
+import { t, SenderError, type InferSchema, type ReducerCtx } from "spacetimedb/server";
 import { ScheduleAt, Timestamp } from "spacetimedb";
 import spacetimedb, { gameBomb } from "@/db/tables";
 import {
@@ -28,7 +28,16 @@ import {
 } from "@/shared/map";
 import { blast, bombPosition, isInKickCone } from "@/shared/physics";
 
-function canAct(player: { health: number; hitAt?: Timestamp }, now: Timestamp) {
+type Ctx = ReducerCtx<InferSchema<typeof spacetimedb>>;
+
+// Not before the start countdown is over, not while knocked down or out.
+function canAct(
+  ctx: Ctx,
+  player: { gameId: bigint; health: number; hitAt?: Timestamp },
+  now: Timestamp,
+) {
+  const game = ctx.db.game.id.find(player.gameId);
+  if (!game || micros(now) < micros(game.startedAt) + GAME.countdownMicros) return false;
   return player.health > 0 &&
     (!player.hitAt || micros(now) - micros(player.hitAt) >= GAME.knockdownMicros);
 }
@@ -102,6 +111,8 @@ export const startGame = spacetimedb.reducer((ctx) => {
       maxBombs: STATS.maxBombs.base,
       health: GAME.maxHealth,
       hitAt: undefined,
+      kills: 0,
+      hits: 0,
     });
   });
 
@@ -147,7 +158,7 @@ export const movePlayer = spacetimedb.reducer(
       throw new SenderError("You are not in a game");
     }
 
-    if (!canAct(gp, ctx.timestamp)) return;
+    if (!canAct(ctx, gp, ctx.timestamp)) return;
 
     let next = {
       ...gp,
@@ -174,7 +185,7 @@ export const placeBomb = spacetimedb.reducer((ctx) => {
     throw new SenderError("You are not in a game");
   }
 
-  if (!canAct(gp, ctx.timestamp)) return;
+  if (!canAct(ctx, gp, ctx.timestamp)) return;
 
   let mine = 0;
   for (const b of ctx.db.gameBomb.gameId.filter(gp.gameId)) {
@@ -226,7 +237,7 @@ export const kickBomb = spacetimedb.reducer(
     if (!gp) {
       throw new SenderError("You are not in a game");
     }
-    if (!canAct(gp, ctx.timestamp)) return;
+    if (!canAct(ctx, gp, ctx.timestamp)) return;
 
     const bomb = ctx.db.gameBomb.scheduledId.find(bombId);
     if (!bomb || bomb.gameId !== gp.gameId) {
@@ -307,8 +318,21 @@ export const explodeBomb = spacetimedb.reducer(
       if (!blastCells.has(boxKey(toTile(player.x), toTile(player.y)))) continue;
 
       const health = player.health - 1;
-      ctx.db.gamePlayer.id.update({ ...player, health, hitAt: ctx.timestamp });
+      // Fresh row: an earlier victim's credit may have updated this player.
+      const fresh = ctx.db.gamePlayer.id.find(player.id) ?? player;
+      ctx.db.gamePlayer.id.update({ ...fresh, health, hitAt: ctx.timestamp });
       if (health === 0) eliminated = true;
+
+      // Credit the bomb's owner (not for hurting themselves). Re-read the
+      // row: the owner may have been updated earlier in this loop.
+      if (player.id.equals(bomb.owner)) continue;
+      const owner = ctx.db.gamePlayer.id.find(bomb.owner);
+      if (!owner) continue;
+      ctx.db.gamePlayer.id.update({
+        ...owner,
+        hits: Math.min(owner.hits + 1, 255),
+        kills: health === 0 ? Math.min(owner.kills + 1, 255) : owner.kills,
+      });
     }
     if (eliminated) checkWin(ctx, bomb.gameId);
     if (hit.boxes.length === 0) return;
