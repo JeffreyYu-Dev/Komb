@@ -8,17 +8,15 @@ export const SceneKeys = {
   Menu: "MenuScene",
   Lobby: "LobbyScene",
   Game: "GameScene",
-  End: "EndScene",
 } as const;
 
 export type SceneKey = (typeof SceneKeys)[keyof typeof SceneKeys];
 
-// The scene that matches the server's game state: no game, playing, or won.
-// Lobby, Game and End all follow this, so every client switches together.
+// The scene that matches the server's game state: in a game (playing or
+// finished, whose results are shown over the arena) or not. Lobby and Game
+// both follow this, so every client switches together.
 export function sceneForGame() {
-  const game = net.game();
-  if (!game) return SceneKeys.Lobby;
-  return game.winnerName === undefined ? SceneKeys.Game : SceneKeys.End;
+  return net.game() ? SceneKeys.Game : SceneKeys.Lobby;
 }
 
 // Scenes currently fading out to another scene.

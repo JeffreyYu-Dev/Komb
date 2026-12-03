@@ -17,6 +17,8 @@ const GamePlayerState = t.row("GamePlayerState", {
   maxBombs: t.u8(),
   health: t.u8(),
   hitAt: t.option(t.timestamp()),
+  kills: t.u8(),
+  hits: t.u8(),
 });
 
 const GameBoxState = t.row("GameBoxState", {
@@ -89,6 +91,8 @@ export const myGamePlayers = spacetimedb.view(
       maxBombs: gp.maxBombs,
       health: gp.health,
       hitAt: gp.hitAt,
+      kills: gp.kills,
+      hits: gp.hits,
     }));
   },
 );

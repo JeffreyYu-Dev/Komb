@@ -157,4 +157,89 @@ body {
       inset 0 3px 0 var(--color-parchment-dark),
       0 0 0 3px var(--color-sky);
   }
+
+  /* ---------- results screen (over the arena when a game ends) ---------- */
+
+  .results-backdrop {
+    animation: results-fade 300ms ease-out both;
+  }
+
+  /* Big outlined title: WIN!! / LOSE!! / DRAW!! */
+  .results-title {
+    --fill: var(--color-sun-bright);
+    font-size: clamp(3.5rem, 9vw, 7rem);
+    font-weight: 700;
+    line-height: 1;
+    letter-spacing: 0.06em;
+    color: var(--fill);
+    -webkit-text-stroke: 10px var(--color-ink);
+    paint-order: stroke fill;
+    text-shadow: 0 8px 0 var(--color-ink);
+    animation: results-pop 520ms cubic-bezier(0.2, 1.6, 0.4, 1) both;
+  }
+  /* The start countdown: same look, light blue until GO!. */
+  .countdown {
+    --fill: #9cc8ff;
+    font-size: clamp(5rem, 14vw, 10rem);
+    animation-duration: 400ms;
+  }
+  .countdown-go {
+    --fill: var(--color-sun-bright);
+  }
+  .results-title-lose {
+    --fill: #d4d1e0;
+  }
+  .results-title-draw {
+    --fill: #9cc8ff;
+  }
+
+  .results-sub {
+    text-shadow:
+      2px 0 var(--color-ink),
+      -2px 0 var(--color-ink),
+      0 2px var(--color-ink),
+      0 -2px var(--color-ink);
+    animation: results-fade 300ms 200ms ease-out both;
+  }
+
+  .results-panel {
+    animation: results-rise 360ms 120ms ease-out both;
+  }
+
+  .results-row {
+    animation: results-row-in 280ms ease-out both;
+  }
+
+  @keyframes results-fade {
+    from {
+      opacity: 0;
+    }
+  }
+  @keyframes results-pop {
+    from {
+      opacity: 0;
+      transform: scale(2.2);
+    }
+  }
+  @keyframes results-rise {
+    from {
+      opacity: 0;
+      transform: translateY(24px);
+    }
+  }
+  @keyframes results-row-in {
+    from {
+      opacity: 0;
+      transform: translateX(-24px);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .results-backdrop,
+    .results-title,
+    .results-sub,
+    .results-panel,
+    .results-row {
+      animation: none;
+    }
+  }
 }
