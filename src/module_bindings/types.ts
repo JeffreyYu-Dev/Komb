@@ -48,6 +48,7 @@ export const Game = __t.object("Game", {
   lobbyId: __t.string(),
   startedAt: __t.timestamp(),
   winnerName: __t.option(__t.string()),
+  playerCount: __t.u32(),
 });
 export type Game = __Infer<typeof Game>;
 
@@ -113,10 +114,16 @@ export const GamePlayer = __t.object("GamePlayer", {
 });
 export type GamePlayer = __Infer<typeof GamePlayer>;
 
-export const GamePlayerState = __t.object("GamePlayerState", {
+export const GamePlayerPos = __t.object("GamePlayerPos", {
   id: __t.identity(),
+  gameId: __t.u64(),
   x: __t.f32(),
   y: __t.f32(),
+});
+export type GamePlayerPos = __Infer<typeof GamePlayerPos>;
+
+export const GamePlayerState = __t.object("GamePlayerState", {
+  id: __t.identity(),
   speed: __t.f32(),
   bombPower: __t.u8(),
   maxBombs: __t.u8(),

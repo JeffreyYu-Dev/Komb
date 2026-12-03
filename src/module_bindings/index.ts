@@ -51,6 +51,7 @@ import ToggleReadyReducer from "./toggle_ready_reducer";
 
 // Import all table schema definitions
 import ActiveGamesRow from "./active_games_table";
+import GamePlayerPosRow from "./game_player_pos_table";
 import MyGameRow from "./my_game_table";
 import MyGameBombsRow from "./my_game_bombs_table";
 import MyGameBoxesRow from "./my_game_boxes_table";
@@ -64,6 +65,20 @@ import MyLobbyMembersRow from "./my_lobby_members_table";
 
 /** The schema information for all tables in this module. This is defined the same was as the tables would have been defined in the server. */
 const tablesSchema = __schema({
+  gamePlayerPos: __table({
+    name: 'game_player_pos',
+    indexes: [
+      { accessor: 'gameId', name: 'game_player_pos_game_id_idx_btree', algorithm: 'btree', columns: [
+        'gameId',
+      ] },
+      { accessor: 'id', name: 'game_player_pos_id_idx_btree', algorithm: 'btree', columns: [
+        'id',
+      ] },
+    ],
+    constraints: [
+      { name: 'game_player_pos_id_key', constraint: 'unique', columns: ['id'] },
+    ],
+  }, GamePlayerPosRow),
   activeGames: __table({
     name: 'active_games',
     indexes: [

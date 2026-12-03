@@ -8,10 +8,10 @@ const MyGameInfo = t.row("MyGameInfo", {
   winnerName: t.option(t.string()),
 });
 
+// Positions are not here: clients subscribe to game_player_pos for those,
+// so this view only changes when someone's stats or health do.
 const GamePlayerState = t.row("GamePlayerState", {
   id: t.identity().primaryKey(),
-  x: t.f32(),
-  y: t.f32(),
   speed: t.f32(),
   bombPower: t.u8(),
   maxBombs: t.u8(),
@@ -84,8 +84,6 @@ export const myGamePlayers = spacetimedb.view(
     if (!me) return [];
     return [...ctx.db.gamePlayer.gameId.filter(me.gameId)].map((gp) => ({
       id: gp.id,
-      x: gp.x,
-      y: gp.y,
       speed: gp.speed,
       bombPower: gp.bombPower,
       maxBombs: gp.maxBombs,
@@ -151,7 +149,8 @@ export const myGamePowerups = spacetimedb.view(
   },
 );
 
-// All games in progress, same for every client.
+// All games in progress, same for every client. Reads only the game table
+// (game.playerCount), so it is not re-run when players move or get hit.
 export const activeGames = spacetimedb.anonymousView(
   { name: "active_games", public: true },
   t.array(ActiveGameInfo),
@@ -160,7 +159,7 @@ export const activeGames = spacetimedb.anonymousView(
       .filter((g) => g.winnerName === undefined) // skip finished games
       .map((g) => ({
         id: g.id,
-        playerCount: [...ctx.db.gamePlayer.gameId.filter(g.id)].length,
+        playerCount: g.playerCount,
         startedAt: g.startedAt,
       })),
 );

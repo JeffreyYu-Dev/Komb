@@ -73,6 +73,9 @@ export function endGame(ctx: Ctx, gameId: bigint) {
   for (const gp of [...ctx.db.gamePlayer.gameId.filter(gameId)]) {
     ctx.db.gamePlayer.id.delete(gp.id);
   }
+  for (const pos of [...ctx.db.gamePlayerPos.gameId.filter(gameId)]) {
+    ctx.db.gamePlayerPos.id.delete(pos.id);
+  }
   for (const b of [...ctx.db.gameBox.gameId.filter(gameId)]) {
     ctx.db.gameBox.id.delete(b.id);
   }
@@ -95,5 +98,10 @@ export function removeFromGame(ctx: Ctx, id: Identity) {
   if (!gp) return;
 
   ctx.db.gamePlayer.id.delete(id);
+  ctx.db.gamePlayerPos.id.delete(id);
+  const game = ctx.db.game.id.find(gp.gameId);
+  if (game && game.playerCount > 0) {
+    ctx.db.game.id.update({ ...game, playerCount: game.playerCount - 1 });
+  }
   checkWin(ctx, gp.gameId);
 }

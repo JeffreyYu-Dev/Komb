@@ -184,8 +184,10 @@ function render() {
             (nameOf.get(p.id.toHexString()) ?? short(p.id)) +
               (isMe(p.id) ? " (you)" : ""),
           ),
-          td(p.x.toFixed(0)),
-          td(p.y.toFixed(0)),
+          // Positions moved to game_player_pos, which this page doesn't
+          // subscribe to (the game subscribes to it per game; see net.ts).
+          td(c.db.gamePlayerPos.id.find(p.id)?.x.toFixed(0) ?? "–"),
+          td(c.db.gamePlayerPos.id.find(p.id)?.y.toFixed(0) ?? "–"),
         );
         return tr;
       }),

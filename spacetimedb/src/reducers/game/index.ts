@@ -86,6 +86,7 @@ export const startGame = spacetimedb.reducer((ctx) => {
     lobbyId: lobby.code,
     startedAt: ctx.timestamp,
     winnerName: undefined,
+    playerCount: players.length,
   });
 
   // Boxes from the shared map.
@@ -114,6 +115,7 @@ export const startGame = spacetimedb.reducer((ctx) => {
       kills: 0,
       hits: 0,
     });
+    ctx.db.gamePlayerPos.insert({ id: p.id, gameId: game.id, x, y });
   });
 
   // Starting alone wins straight away (for now).
@@ -150,6 +152,10 @@ export const leaveGame = spacetimedb.reducer((ctx) => {
 
 // Called by the client while it moves. Also picks up any powerup on the
 // tile the player is now standing on.
+//
+// This is by far the most frequent reducer, so it only writes
+// game_player_pos. game_player (which the per-player views read) is written
+// only when a powerup is picked up.
 export const movePlayer = spacetimedb.reducer(
   { x: t.f32(), y: t.f32() },
   (ctx, { x, y }) => {
@@ -160,21 +166,27 @@ export const movePlayer = spacetimedb.reducer(
 
     if (!canAct(ctx, gp, ctx.timestamp)) return;
 
-    let next = {
-      ...gp,
+    const pos = {
+      id: gp.id,
+      gameId: gp.gameId,
       x: Math.min(Math.max(x, 0), WORLD_W),
       y: Math.min(Math.max(y, 0), WORLD_H),
     };
+    if (ctx.db.gamePlayerPos.id.find(gp.id)) {
+      ctx.db.gamePlayerPos.id.update(pos);
+    } else {
+      ctx.db.gamePlayerPos.insert(pos);
+    }
 
-    const col = toTile(next.x);
-    const row = toTile(next.y);
+    const col = toTile(pos.x);
+    const row = toTile(pos.y);
+    let next = gp;
     for (const p of [...ctx.db.gamePowerup.gameId.filter(gp.gameId)]) {
       if (p.col !== col || p.row !== row) continue;
       ctx.db.gamePowerup.id.delete(p.id);
       next = applyPowerUp(next, p.kind);
     }
-
-    ctx.db.gamePlayer.id.update(next);
+    if (next !== gp) ctx.db.gamePlayer.id.update(next);
   },
 );
 
@@ -194,6 +206,8 @@ export const placeBomb = spacetimedb.reducer((ctx) => {
   if (mine >= gp.maxBombs) {
     throw new SenderError("No bombs left");
   }
+  const pos = ctx.db.gamePlayerPos.id.find(ctx.sender);
+  if (!pos) return;
 
   const explodeMicros =
     ctx.timestamp.microsSinceUnixEpoch + BigInt(GAME.fuseMs) * 1000n;
@@ -205,8 +219,8 @@ export const placeBomb = spacetimedb.reducer((ctx) => {
     power: gp.bombPower,
     placedAt: ctx.timestamp,
     explodeAt: new Timestamp(explodeMicros),
-    x: gp.x,
-    y: gp.y,
+    x: pos.x,
+    y: pos.y,
     dirX: 0,
     dirY: 0,
     speed: 0,
@@ -253,8 +267,10 @@ export const kickBomb = spacetimedb.reducer(
       gameSolid(ctx, gp.gameId),
     );
 
-    const dx = pos.x - gp.x;
-    const dy = pos.y - gp.y;
+    const me = ctx.db.gamePlayerPos.id.find(ctx.sender);
+    if (!me) return;
+    const dx = pos.x - me.x;
+    const dy = pos.y - me.y;
     const reach = GAME.playerRadius + GAME.bombRadius + GAME.kickReach;
     if (Math.hypot(dx, dy) > reach) {
       throw new SenderError("Too far from the bomb");
@@ -315,7 +331,8 @@ export const explodeBomb = spacetimedb.reducer(
       if (player.health === 0) continue;
       if (player.hitAt &&
           now - micros(player.hitAt) < GAME.knockdownMicros + GAME.invincibilityMicros) continue;
-      if (!blastCells.has(boxKey(toTile(player.x), toTile(player.y)))) continue;
+      const where = ctx.db.gamePlayerPos.id.find(player.id);
+      if (!where || !blastCells.has(boxKey(toTile(where.x), toTile(where.y)))) continue;
 
       const health = player.health - 1;
       // Fresh row: an earlier victim's credit may have updated this player.

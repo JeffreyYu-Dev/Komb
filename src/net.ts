@@ -81,6 +81,40 @@ conn.db.myGame.onUpdate(emit); // someone won
 conn.db.activeGames.onUpdate(emit);
 conn.db.myGameBombs.onUpdate(emit);
 
+// ---------- player positions ----------
+
+// Positions come from the public game_player_pos table, filtered to our
+// game, rather than from a view: the server re-runs views when a table they
+// read changes, and positions change ~20 times a second per player. This
+// subscription follows the game we're in (from my_game).
+let posSub: { gameId: bigint; handle: { unsubscribe(): void } } | null = null;
+function followGamePositions() {
+  const gameId = [...conn.db.myGame.iter()][0]?.id ?? null;
+  if (posSub?.gameId === gameId) return;
+  const old = posSub;
+  posSub =
+    gameId === null
+      ? null
+      : {
+          gameId,
+          handle: conn
+            .subscriptionBuilder()
+            .onError((ctx) => console.error("Position subscription error:", ctx.event))
+            .subscribe([tables.gamePlayerPos.where((r) => r.gameId.eq(gameId))]),
+        };
+  // Subscribe to the new game before dropping the old one.
+  try {
+    old?.handle.unsubscribe();
+  } catch {
+    // already ended
+  }
+}
+conn.db.myGame.onInsert(followGamePositions);
+conn.db.myGame.onDelete(followGamePositions);
+conn.db.gamePlayerPos.onInsert(emit);
+conn.db.gamePlayerPos.onDelete(emit);
+conn.db.gamePlayerPos.onUpdate(emit);
+
 // ---------- server clock ----------
 
 // Bomb timers use server timestamps, but this machine's clock may be off by
@@ -143,8 +177,17 @@ export const net = {
     return [...conn.db.myGame.iter()][0] ?? null;
   },
 
+  /**
+   * Players in your game with their positions. A player whose position
+   * hasn't arrived yet (the first moment of a game) is left out.
+   */
   gamePlayers() {
-    return [...conn.db.myGamePlayers.iter()];
+    const pos = new Map<string, { x: number; y: number }>();
+    for (const p of conn.db.gamePlayerPos.iter()) pos.set(p.id.toHexString(), p);
+    return [...conn.db.myGamePlayers.iter()].flatMap((row) => {
+      const at = pos.get(row.id.toHexString());
+      return at ? [{ ...row, x: at.x, y: at.y }] : [];
+    });
   },
 
   boxes() {

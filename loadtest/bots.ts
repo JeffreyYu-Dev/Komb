@@ -116,6 +116,8 @@ class Bot {
   nextTurn = 0;
   nextBomb = 0;
   lastSentAt = 0;
+  // Subscription to game_player_pos for the game we're in (as src/net.ts).
+  posSub: { gameId: bigint; handle: { unsubscribe(): void } } | null = null;
 
   constructor(readonly name: string) {}
 
@@ -164,13 +166,36 @@ class Bot {
         .build();
 
       this.countRowEvents();
+      this.conn.db.myGame.onInsert(() => this.followGamePositions());
+      this.conn.db.myGame.onDelete(() => this.followGamePositions());
       // Fan-out: another bot's position arriving at this bot.
-      this.conn.db.myGamePlayers.onUpdate((_ctx, _old, row) => {
+      this.conn.db.gamePlayerPos.onUpdate((_ctx, _old, row) => {
         if (row.id.isEqual(this.identity)) return;
         const sent = pendingMoves.get(`${row.id.toHexString()}:${row.x}:${row.y}`);
         if (sent !== undefined) mFanout.observe((performance.now() - sent) / 1000);
       });
     });
+  }
+
+  /** Keep a position subscription for the game we're in, like the client. */
+  private followGamePositions() {
+    const gameId = this.game()?.id ?? null;
+    if (this.posSub?.gameId === gameId) return;
+    const old = this.posSub;
+    this.posSub =
+      gameId === null
+        ? null
+        : {
+            gameId,
+            handle: this.conn
+              .subscriptionBuilder()
+              .subscribe([tables.gamePlayerPos.where((r) => r.gameId.eq(gameId))]),
+          };
+    try {
+      old?.handle.unsubscribe();
+    } catch {
+      // already ended
+    }
   }
 
   private countRowEvents() {
@@ -181,6 +206,7 @@ class Bot {
       my_lobby_chat: db.myLobbyChat,
       my_game: db.myGame,
       my_game_players: db.myGamePlayers,
+      game_player_pos: db.gamePlayerPos,
       my_game_boxes: db.myGameBoxes,
       my_game_bombs: db.myGameBombs,
       my_game_powerups: db.myGamePowerups,
@@ -230,10 +256,14 @@ class Bot {
   gamePlayer() {
     return [...this.conn.db.myGamePlayers.iter()].find((p) => p.id.isEqual(this.identity)) ?? null;
   }
+  /** Our position as the server has it. */
+  serverPos() {
+    return this.identity ? this.conn.db.gamePlayerPos.id.find(this.identity) : null;
+  }
 
   /** Start of a game: take the spawn position from the server. */
   resetForGame() {
-    const p = this.gamePlayer();
+    const p = this.serverPos();
     if (p) {
       this.x = p.x;
       this.y = p.y;
@@ -249,8 +279,11 @@ class Bot {
     const nowMicros = Date.now() * 1000;
     if (p.hitAt && nowMicros - Number(p.hitAt.microsSinceUnixEpoch) < GAME.knockdownMicros) {
       // Knocked down: the server ignores moves; resync to where it has us.
-      this.x = p.x;
-      this.y = p.y;
+      const at = this.serverPos();
+      if (at) {
+        this.x = at.x;
+        this.y = at.y;
+      }
       return;
     }
 
@@ -355,6 +388,10 @@ async function runGroup(groupId: number, bots: Bot[]) {
     await Promise.all(bots.map((b) => waitFor(() => b.gamePlayer(), 10_000, "game start")));
     mGamesStarted.inc();
     mBotsInGame.inc({}, bots.length);
+    // Nobody can act during the start countdown; the server ignores moves
+    // and bombs until it's over, so don't send (or time) any.
+    await sleep(GAME.countdownMicros / 1000);
+    if (!running) break;
     const startedAt = performance.now();
     bots.forEach((b) => b.resetForGame());
 

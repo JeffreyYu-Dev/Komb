@@ -66,6 +66,9 @@ const game = table(
     // Set once someone has won (see checkWin). A finished game stays until
     // its players leave the end screen or the lobby starts a new game.
     winnerName: t.option(t.string()).default(undefined),
+    // Players still in the game. Kept here so the active_games view only
+    // reads this table and isn't re-run by every game_player change.
+    playerCount: t.u32().default(0),
   },
 );
 
@@ -75,6 +78,9 @@ const gamePlayer = table(
     // player from player table
     id: t.identity().primaryKey(),
     gameId: t.u64().index("btree"),
+    // Spawn position only; never updated. The live position is in
+    // game_player_pos (see there for why). Kept because removing columns
+    // needs a data-wiping migration.
     x: t.f32(),
     y: t.f32(),
     // Stats raised by powerups (see STATS / POWERUPS in shared/map.ts)
@@ -88,6 +94,24 @@ const gamePlayer = table(
     // hits: hearts this one took off other players.
     kills: t.u8().default(0),
     hits: t.u8().default(0),
+  },
+);
+
+// Where each game player is. Split from game_player because movePlayer
+// writes it ~20 times a second per player: the per-player views all read
+// game_player, and SpacetimeDB re-runs a view whenever a table it read
+// changes, so position updates there re-ran every view for every client.
+//
+// Public so clients can subscribe to `game_id = <their game>` directly; that
+// subscription only receives rows of that one game. It exposes identities
+// and positions of players in running games, but no lobby codes or names.
+const gamePlayerPos = table(
+  { name: "game_player_pos", public: true },
+  {
+    id: t.identity().primaryKey(),
+    gameId: t.u64().index("btree"),
+    x: t.f32(),
+    y: t.f32(),
   },
 );
 
@@ -173,6 +197,7 @@ const spacetimedb = schema({
   lobbyChat,
   game,
   gamePlayer,
+  gamePlayerPos,
   gameBox,
   gameBomb,
   gamePowerup,
