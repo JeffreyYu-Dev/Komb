@@ -6,3 +6,11 @@ dist
 
 spacetime.local.json
 .env
+
+# sql_server (Python)
+sql_server/.venv/
+__pycache__/
+.pytest_cache/
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
