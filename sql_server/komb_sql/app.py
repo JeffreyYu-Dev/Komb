@@ -12,7 +12,7 @@ from . import config
 from .protocol import dumps, loads
 from .server import Connection, InvalidToken, Server
 
-log = logging.getLogger("poptag_sql")
+log = logging.getLogger("komb_sql")
 
 
 def create_app(db_path: str = ":memory:", *, sync: str = "normal", clock=None, rng=None,
@@ -30,7 +30,7 @@ def create_app(db_path: str = ":memory:", *, sync: str = "normal", clock=None, r
         finally:
             await server.stop()
 
-    app = FastAPI(title="poptag-sql", lifespan=lifespan)
+    app = FastAPI(title="komb-sql", lifespan=lifespan)
 
     @app.get("/health")
     async def health():

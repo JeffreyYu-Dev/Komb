@@ -1,4 +1,4 @@
-# Monitoring for Poptag load tests: Prometheus + Grafana.
+# Monitoring for Komb load tests: Prometheus + Grafana.
 #
 #   docker compose -f loadtest/docker-compose.yml up -d
 #   open http://localhost:3001   (Grafana, no login needed; admin/admin to edit)
@@ -6,7 +6,7 @@
 # Prometheus scrapes two things on your machine (via host.docker.internal):
 #   - SpacetimeDB's own metrics   http://<host>:3000/v1/metrics  (`spacetime start`)
 #   - the bot load generator      http://<host>:9464/metrics     (`bun loadtest/bots.ts`)
-name: poptag-monitoring
+name: komb-monitoring
 
 services:
   prometheus:
@@ -31,7 +31,7 @@ services:
       GF_SECURITY_ADMIN_PASSWORD: admin
       GF_AUTH_ANONYMOUS_ENABLED: "true"
       GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
-      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/poptag.json
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/komb.json
     volumes:
       - ./grafana/provisioning:/etc/grafana/provisioning:ro
       - ./grafana/dashboards:/var/lib/grafana/dashboards:ro

@@ -10,7 +10,7 @@ import pytest
 import uvicorn
 import websockets
 
-from poptag_sql.app import create_app
+from komb_sql.app import create_app
 
 
 @pytest.fixture
@@ -85,7 +85,7 @@ async def test_hello_rules(url):
 
 async def test_game_over_the_wire(url, monkeypatch):
     # Real clock here: skip the start countdown rather than wait it out.
-    from poptag_sql.shared.gamemap import GAME
+    from komb_sql.shared.gamemap import GAME
     monkeypatch.setattr(GAME, "countdownMicros", 0)
     a = await WsClient.open(url)
     b = await WsClient.open(url)

@@ -1,10 +1,10 @@
-// PopTag player hit: a white burst star, a ring and little stars knocked out, spinning off and falling.
+// Komb player hit: a white burst star, a ring and little stars knocked out, spinning off and falling.
 import { Lights, Rng, fit, clamp, ease, TAU, WHITE, hex } from "../../core/index.js";
 
 export const meta = {
-  name: "PopTag hit",
+  name: "Komb hit",
   desc: "Caught in a blast: a jagged white burst flashes, a ring snaps out, little stars are knocked out on arcs, spin, fall and wink out.",
-  tags: ["poptag", "hit", "impact", "stars", "one-shot"],
+  tags: ["komb", "hit", "impact", "stars", "one-shot"],
   size: [136, 84],
   origin: [68, 42],
   duration: 0.8,

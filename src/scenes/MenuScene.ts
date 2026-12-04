@@ -18,7 +18,7 @@ export class MenuScene extends Phaser.Scene {
     addBackdrop(this);
 
     const title = this.add
-      .text(0, 0, "PopTag", {
+      .text(0, 0, "Komb", {
         fontFamily: FONT,
         fontStyle: "bold",
         fontSize: "96px",

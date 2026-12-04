@@ -12,6 +12,6 @@ scrape_configs:
 
   # The bot load generator (loadtest/bots.ts). Client-side view: reducer round
   # trips, position fan-out latency, connects, errors.
-  - job_name: poptag-bots
+  - job_name: komb-bots
     static_configs:
       - targets: ["host.docker.internal:9464"]

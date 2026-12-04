@@ -12,7 +12,7 @@ import random
 
 from harness import Harness
 
-from poptag_sql.views import LOBBY_VIEWS, GAME_VIEWS
+from komb_sql.views import LOBBY_VIEWS, GAME_VIEWS
 
 
 def _check(h: Harness, step: str) -> None:

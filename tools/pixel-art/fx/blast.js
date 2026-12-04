@@ -1,13 +1,13 @@
-// PopTag blast, one 24 px cell of the cross-shaped explosion, top-down 3/4 view.
+// Komb blast, one 24 px cell of the cross-shaped explosion, top-down 3/4 view.
 // part: "center", "arm-h", "arm-v", "end-r", "end-u", "end-d" (flip end-r for the left end).
 // The fire puffs that rise and cool into smoke use pixelfx's Particles (adapted from Sprite Fusion's
 // open-source explosion, https://www.spritefusion.com/pixel-art-vfx/explosion, MIT, (c) 2026 Hugo Duprez).
 import { Particles, Lights, P, PF, Rng, fit, at, clamp, ease, TAU, WHITE, hex, rgb } from "../../core/index.js";
 
 export const meta = {
-  name: "PopTag blast cell",
+  name: "Komb blast cell",
   desc: "One cell of a cross-shaped blast: a white-hot jet that swells and gutters out, flame puffs cooling into smoke, sparks and embers, a fading scorch.",
-  tags: ["poptag", "explosion", "fire", "blast", "one-shot"],
+  tags: ["komb", "explosion", "fire", "blast", "one-shot"],
   size: [56, 84],
   origin: [28, 56],
   duration: 2.4,

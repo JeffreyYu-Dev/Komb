@@ -1,12 +1,12 @@
-// PopTag player spawn: a beam drops onto the floor, a ring of light runs out, sparkles lift away.
+// Komb player spawn: a beam drops onto the floor, a ring of light runs out, sparkles lift away.
 // palette: the player's colour ramp.
 import { fit, clamp, ease, rand, TAU, WHITE } from "../../core/index.js";
 import { glint } from "../pickups/_lib.js";
 
 export const meta = {
-  name: "PopTag spawn",
+  name: "Komb spawn",
   desc: "A column of light slams down onto the spawn spot and pinches shut, a ring of light runs out across the floor, sparkles drift up out of it.",
-  tags: ["poptag", "spawn", "light", "one-shot"],
+  tags: ["komb", "spawn", "light", "one-shot"],
   size: [56, 80],
   origin: [28, 64],
   duration: 1.1,

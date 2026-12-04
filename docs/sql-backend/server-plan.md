@@ -28,7 +28,7 @@ All four are handled below.
 sql_server/
   pyproject.toml
   README.md                 run, test and bench instructions; durability notes
-  poptag_sql/
+  komb_sql/
     __init__.py
     __main__.py             CLI: --db PATH|:memory:  --host  --port 8000  --sync normal|full|off
                             --bench-timings  --admin  (enables /admin/reset)
@@ -712,7 +712,7 @@ Collected in `metrics.py`, exposed at `/metrics`, and optionally attached to res
 Also recorded: rows changed per transaction, dirty identities per transaction, writer queue depth, outbound queue depth (max), WAL checkpoint durations (wrap `PRAGMA wal_checkpoint` or watch for commit-time outliers).
 
 **Fairness rules**
-- Same machine and localhost for both: `spacetime start` (standalone, local) with the module published using `--delete-data` before each run, versus `python -m poptag_sql --db bench.sqlite` with the DB reset each run (`/admin/reset` or a new file).
+- Same machine and localhost for both: `spacetime start` (standalone, local) with the module published using `--delete-data` before each run, versus `python -m komb_sql --db bench.sqlite` with the DB reset each run (`/admin/reset` or a new file).
 - Same bot code and seeds. 30 s warmup, 120 s measurement, 3 repetitions; report the median and spread.
 - Release builds only. Neither server under a debugger. Python with uvloop.
 - Report the SQL server at `--sync normal` and `--sync full`, plus `:memory:`, to bracket durability.

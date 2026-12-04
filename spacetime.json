@@ -2,7 +2,7 @@
   "dev": {
     "run": "bun run dev"
   },
-  "database": "poptag",
+  "database": "komb",
   "server": "maincloud",
   "module-path": "./spacetimedb"
 }

@@ -1,4 +1,4 @@
-"""python -m poptag_sql [--db poptag.sqlite] [--port 8000] [--sync normal|full|off] [--bench-timings] [--admin]"""
+"""python -m komb_sql [--db komb.sqlite] [--port 8000] [--sync normal|full|off] [--bench-timings] [--admin]"""
 
 from __future__ import annotations
 
@@ -11,8 +11,8 @@ from .app import create_app
 
 
 def main() -> None:
-    p = argparse.ArgumentParser(prog="poptag_sql", description="FastAPI + SQLite twin of the Poptag SpacetimeDB module")
-    p.add_argument("--db", default="poptag.sqlite", help="SQLite file, or :memory:")
+    p = argparse.ArgumentParser(prog="komb_sql", description="FastAPI + SQLite twin of the Komb SpacetimeDB module")
+    p.add_argument("--db", default="komb.sqlite", help="SQLite file, or :memory:")
     p.add_argument("--host", default="127.0.0.1")
     p.add_argument("--port", type=int, default=8000)
     p.add_argument("--sync", choices=("normal", "full", "off"), default="normal",

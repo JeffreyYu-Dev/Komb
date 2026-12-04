@@ -1,0 +1,12 @@
+Metadata-Version: 2.4
+Name: komb-sql
+Version: 0.1.0
+Summary: FastAPI + SQLite + WebSocket twin of the Komb SpacetimeDB module, for benchmarking
+Requires-Python: >=3.12
+Requires-Dist: fastapi>=0.115
+Requires-Dist: uvicorn[standard]>=0.32
+Requires-Dist: orjson>=3.10
+Provides-Extra: dev
+Requires-Dist: pytest>=8; extra == "dev"
+Requires-Dist: pytest-asyncio>=0.24; extra == "dev"
+Requires-Dist: websockets>=13; extra == "dev"

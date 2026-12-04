@@ -27,7 +27,7 @@ export enum Backend {
 //
 // SpacetimeDB connects to the database from .env (VITE_SPACETIMEDB_HOST /
 // VITE_SPACETIMEDB_DB_NAME) by default. Override with URL params:
-//   ?local                      -> ws://localhost:3000, poptag
+//   ?local                      -> ws://localhost:3000, komb
 //   ?host=ws://...&db=some-db   -> anything else
 // The SQL server is ws://localhost:8000/ws by default (VITE_SQL_URL, or
 // ?sql=ws://...).
@@ -51,8 +51,8 @@ function connectionFor(which: Backend) {
       const db =
         params.get("db") ??
         (local
-          ? "poptag"
-          : (import.meta.env.VITE_SPACETIMEDB_DB_NAME ?? "poptag"));
+          ? "komb"
+          : (import.meta.env.VITE_SPACETIMEDB_DB_NAME ?? "komb"));
       return { backend: which, host, db };
     }
     case Backend.Sql: {
@@ -76,7 +76,7 @@ export const connection = {
   // identity, so you land back in your lobby within the disconnect grace.
   tokenKey: `${backend}/${host}/${db}/auth_token`,
   // Kept in localStorage, so every tab remembers the last name you typed.
-  usernameKey: "poptag/username",
+  usernameKey: "komb/username",
 } as const;
 
 // ---------- Lobby ----------

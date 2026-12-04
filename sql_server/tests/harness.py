@@ -6,8 +6,8 @@ from __future__ import annotations
 import asyncio
 import random
 
-from poptag_sql.protocol import loads
-from poptag_sql.server import Connection, Server
+from komb_sql.protocol import loads
+from komb_sql.server import Connection, Server
 
 T0 = 1_764_691_200_000_000  # µs
 

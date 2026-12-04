@@ -6,7 +6,7 @@ import math
 
 from harness import Harness
 
-from poptag_sql.shared.gamemap import GAME, tile_center
+from komb_sql.shared.gamemap import GAME, tile_center
 
 
 async def lobby_of(h: Harness, n: int, ready: bool = True):
@@ -204,7 +204,7 @@ async def test_move_no_op_and_nudge(h):
 
 
 async def test_move_clamps_and_nan(h):
-    from poptag_sql.reducers import game as g
+    from komb_sql.reducers import game as g
 
     (a, b), _ = await game_of(h, 2)
     before = g.NAN_MOVES_IGNORED
@@ -325,7 +325,7 @@ async def test_two_tabs_one_identity(h):
 async def test_tokens(h):
     import pytest
 
-    from poptag_sql.server import InvalidToken
+    from komb_sql.server import InvalidToken
 
     a = await h.connect()
     assert a.token.startswith("pt1.")

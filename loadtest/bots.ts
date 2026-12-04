@@ -1,4 +1,4 @@
-// Poptag load generator: headless bots that play the game through the real
+// Komb load generator: headless bots that play the game through the real
 // SpacetimeDB TypeScript SDK (the same generated bindings the browser uses),
 // one WebSocket connection and one anonymous identity per bot.
 //
@@ -7,7 +7,7 @@
 // kicks them. When a game ends they go back to the lobby and play again until
 // the run is over.
 //
-//   bun loadtest/bots.ts --bots=8 --duration=60          # live Maincloud "poptag"
+//   bun loadtest/bots.ts --bots=8 --duration=60          # live Maincloud "komb"
 //   bun loadtest/bots.ts --local --bots=40 --duration=180 # local `spacetime start`
 //
 // Metrics are served on http://localhost:9464/metrics for Prometheus, and a
@@ -35,39 +35,39 @@ const opt = (name: string, env: string, fallback: string) =>
 const LOCAL = args.has("local");
 const HOST = opt(
   "host",
-  "POPTAG_HOST",
+  "KOMB_HOST",
   LOCAL ? "ws://localhost:3000" : "wss://maincloud.spacetimedb.com",
 );
-const DB = opt("db", "POPTAG_DB", "poptag");
-const BOTS = Number(opt("bots", "POPTAG_BOTS", "20"));
-const GROUP = Math.min(4, Math.max(1, Number(opt("group", "POPTAG_GROUP", "4"))));
-const RAMP_S = Number(opt("ramp", "POPTAG_RAMP", "10"));
-const DURATION_S = Number(opt("duration", "POPTAG_DURATION", "120"));
-const MAX_GAME_S = Number(opt("max-game", "POPTAG_MAX_GAME", "90"));
-const MOVE_HZ = Number(opt("move-hz", "POPTAG_MOVE_HZ", "20"));
-const METRICS_PORT = Number(opt("metrics-port", "POPTAG_METRICS_PORT", "9464"));
-const LINGER_S = Number(opt("linger", "POPTAG_LINGER", "10"));
+const DB = opt("db", "KOMB_DB", "komb");
+const BOTS = Number(opt("bots", "KOMB_BOTS", "20"));
+const GROUP = Math.min(4, Math.max(1, Number(opt("group", "KOMB_GROUP", "4"))));
+const RAMP_S = Number(opt("ramp", "KOMB_RAMP", "10"));
+const DURATION_S = Number(opt("duration", "KOMB_DURATION", "120"));
+const MAX_GAME_S = Number(opt("max-game", "KOMB_MAX_GAME", "90"));
+const MOVE_HZ = Number(opt("move-hz", "KOMB_MOVE_HZ", "20"));
+const METRICS_PORT = Number(opt("metrics-port", "KOMB_METRICS_PORT", "9464"));
+const LINGER_S = Number(opt("linger", "KOMB_LINGER", "10"));
 
 // ---------- metrics ----------
 
-const mBotsConnected = new Gauge("poptag_bots_connected", "Bots with an open connection");
-const mBotsTarget = new Gauge("poptag_bots_target", "Bots this run is ramping to");
-const mBotsInGame = new Gauge("poptag_bots_in_game", "Bots currently in a running game");
-const mConnect = new Histogram("poptag_connect_seconds", "WebSocket connect + identity handshake time");
-const mSubApplied = new Histogram("poptag_subscription_applied_seconds", "Time from connect to initial subscription applied");
-const mConnectErrors = new Counter("poptag_connect_errors_total", "Failed connection attempts");
-const mDisconnects = new Counter("poptag_disconnects_total", "Unexpected disconnects");
-const mRtt = new Histogram("poptag_reducer_rtt_seconds", "Reducer call round trip (send to result), by reducer");
-const mCalls = new Counter("poptag_reducer_calls_total", "Reducer calls, by reducer and outcome (ok|rejected|error)");
+const mBotsConnected = new Gauge("komb_bots_connected", "Bots with an open connection");
+const mBotsTarget = new Gauge("komb_bots_target", "Bots this run is ramping to");
+const mBotsInGame = new Gauge("komb_bots_in_game", "Bots currently in a running game");
+const mConnect = new Histogram("komb_connect_seconds", "WebSocket connect + identity handshake time");
+const mSubApplied = new Histogram("komb_subscription_applied_seconds", "Time from connect to initial subscription applied");
+const mConnectErrors = new Counter("komb_connect_errors_total", "Failed connection attempts");
+const mDisconnects = new Counter("komb_disconnects_total", "Unexpected disconnects");
+const mRtt = new Histogram("komb_reducer_rtt_seconds", "Reducer call round trip (send to result), by reducer");
+const mCalls = new Counter("komb_reducer_calls_total", "Reducer calls, by reducer and outcome (ok|rejected|error)");
 const mFanout = new Histogram(
-  "poptag_move_fanout_seconds",
+  "komb_move_fanout_seconds",
   "Time from one bot sending movePlayer to another bot in the same game seeing the new position",
 );
-const mRowEvents = new Counter("poptag_row_events_total", "Row callbacks received, by table and op");
-const mGamesStarted = new Counter("poptag_games_started_total", "Games started");
-const mGamesFinished = new Counter("poptag_games_finished_total", "Games finished, by how (won|timeout)");
-const mGameDuration = new Histogram("poptag_game_duration_seconds", "Game length", [5, 10, 20, 30, 45, 60, 90, 120, 180, 300]);
-const mLoopLag = new Histogram("poptag_loadgen_event_loop_lag_seconds", "Load generator event loop lag; if this is high the bots, not the server, are the bottleneck");
+const mRowEvents = new Counter("komb_row_events_total", "Row callbacks received, by table and op");
+const mGamesStarted = new Counter("komb_games_started_total", "Games started");
+const mGamesFinished = new Counter("komb_games_finished_total", "Games finished, by how (won|timeout)");
+const mGameDuration = new Histogram("komb_game_duration_seconds", "Game length", [5, 10, 20, 30, 45, 60, 90, 120, 180, 300]);
+const mLoopLag = new Histogram("komb_loadgen_event_loop_lag_seconds", "Load generator event loop lag; if this is high the bots, not the server, are the bottleneck");
 
 // Event loop lag of the load generator itself.
 {
@@ -435,7 +435,7 @@ async function main() {
   await serveMetrics(METRICS_PORT);
   mBotsTarget.set(BOTS);
   console.log(
-    `poptag load test: ${BOTS} bots in groups of ${GROUP} -> ${HOST}/${DB}\n` +
+    `komb load test: ${BOTS} bots in groups of ${GROUP} -> ${HOST}/${DB}\n` +
       `  ramp ${RAMP_S}s, run ${DURATION_S}s, ${MOVE_HZ} Hz moves, max game ${MAX_GAME_S}s\n` +
       `  metrics: http://localhost:${METRICS_PORT}/metrics`,
   );

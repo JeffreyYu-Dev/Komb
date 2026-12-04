@@ -14,8 +14,8 @@ from pathlib import Path
 
 import pytest
 
-from poptag_sql.shared.gamemap import COLS, MAP, ROWS, Tile, apply_power_up, pick_power_up
-from poptag_sql.shared.physics import BombMotion, blast, bomb_position, is_in_kick_cone, solid_with_cells
+from komb_sql.shared.gamemap import COLS, MAP, ROWS, Tile, apply_power_up, pick_power_up
+from komb_sql.shared.physics import BombMotion, blast, bomb_position, is_in_kick_cone, solid_with_cells
 
 HERE = Path(__file__).parent
 ROOT = HERE.parent.parent

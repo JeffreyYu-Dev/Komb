@@ -28,7 +28,7 @@ from .reducers.lifecycle import on_connect, on_disconnect, recover_stale_connect
 from .reducers.lobby import expire_disconnect
 from .views import ViewEngine
 
-log = logging.getLogger("poptag_sql")
+log = logging.getLogger("komb_sql")
 
 
 class SystemClock:

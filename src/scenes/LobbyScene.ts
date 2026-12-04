@@ -216,7 +216,7 @@ export class LobbyScene extends Phaser.Scene {
     return h(
       "div",
       { class: card },
-      h("h1", { class: "mb-6 text-center text-4xl font-bold" }, "Play PopTag"),
+      h("h1", { class: "mb-6 text-center text-4xl font-bold" }, "Play Komb"),
       h(
         "div",
         { class: "space-y-5" },
@@ -649,7 +649,7 @@ export class LobbyScene extends Phaser.Scene {
     const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 24;
 
     log.replaceChildren(
-      h("li", { class: "font-bold text-berry" }, "Welcome to PopTag!"),
+      h("li", { class: "font-bold text-berry" }, "Welcome to Komb!"),
       ...lines.map((line) => {
         if (!line.sender) {
           return h("li", { class: "text-muted italic" }, `» ${line.text}`);

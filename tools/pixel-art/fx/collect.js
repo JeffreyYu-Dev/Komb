@@ -1,13 +1,13 @@
-// PopTag pickup collect: a quick pop when a power-up is taken.
+// Komb pickup collect: a quick pop when a power-up is taken.
 // The pop (flash, ring, curving twinkles) follows Sprite Fusion's open-source pickup
 // (https://www.spritefusion.com/pixel-art-vfx/pickup), MIT License, Copyright (c) 2026 Hugo Duprez.
 import { Lights, Rng, fit, clamp, ease, TAU, WHITE } from "../../core/index.js";
 import { glint } from "../pickups/_lib.js";
 
 export const meta = {
-  name: "PopTag collect",
+  name: "Komb collect",
   desc: "A power-up is taken: a white flash and a cross of light, a ring snapping out, twinkles thrown on curving paths that brake and wink out.",
-  tags: ["poptag", "pickup", "collect", "one-shot"],
+  tags: ["komb", "pickup", "collect", "one-shot"],
   size: [56, 56],
   origin: [28, 28],
   duration: 0.7,

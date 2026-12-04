@@ -285,7 +285,7 @@ FX_SHEETS = [
 
 def render_fx(pixelfx: Path, manifest: dict) -> None:
     """Render each effect with pixelfx, scale it to game size and record it."""
-    fx_dir = pixelfx / "src" / "fx" / "poptag"
+    fx_dir = pixelfx / "src" / "fx" / "komb"
     if fx_dir.exists():
         shutil.rmtree(fx_dir)
     shutil.copytree(Path(__file__).parent / "fx", fx_dir)
@@ -295,7 +295,7 @@ def render_fx(pixelfx: Path, manifest: dict) -> None:
     with tempfile.TemporaryDirectory() as tmp:
         for name, fx_id, opts in FX_SHEETS:
             dest = Path(tmp) / name
-            cmd = ["node", "tools/render.mjs", f"poptag/{fx_id}", "--sheet", "--bg", "none", "--out", str(dest)]
+            cmd = ["node", "tools/render.mjs", f"komb/{fx_id}", "--sheet", "--bg", "none", "--out", str(dest)]
             if opts:
                 cmd += ["--opts", json.dumps(opts)]
             subprocess.run(cmd, cwd=pixelfx, check=True, stdout=subprocess.DEVNULL)

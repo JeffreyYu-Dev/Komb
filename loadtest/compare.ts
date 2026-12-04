@@ -316,7 +316,7 @@ async function startSqlServer(cfg: Config, dir: string): Promise<{ proc: ChildPr
   const log = openSync(join(dir, "sql-server.log"), "w");
   const proc = spawn(
     join(ROOT, "sql_server/.venv/bin/python"),
-    ["-m", "poptag_sql", "--db", dbFile, "--port", port, "--sync", cfg.sync],
+    ["-m", "komb_sql", "--db", dbFile, "--port", port, "--sync", cfg.sync],
     { cwd: ROOT, env: { ...process.env, PYTHONPATH: join(ROOT, "sql_server") }, stdio: ["ignore", log, log] },
   );
   const http = cfg.host.replace(/^ws/, "http").replace(/\/ws$/, "");
@@ -424,7 +424,7 @@ async function runOrchestrator() {
   const cfg: Config = {
     backend,
     host: arg("host", backend === "sql" ? "ws://127.0.0.1:8100/ws" : "ws://127.0.0.1:3000"),
-    db: arg("db", backend === "sql" ? "sqlite" : "poptag-bench"),
+    db: arg("db", backend === "sql" ? "sqlite" : "komb-bench"),
     rate: Number(arg("rate", "20")),
     warmupMs: Number(arg("warmup", "5")) * 1000,
     measureMs: Number(arg("measure", "20")) * 1000,

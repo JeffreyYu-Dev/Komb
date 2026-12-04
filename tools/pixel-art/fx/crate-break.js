@@ -1,12 +1,12 @@
-// PopTag crate break, top-down 3/4 view: a wooden crate bursts into planks, splinters and dust.
+// Komb crate break, top-down 3/4 view: a wooden crate bursts into planks, splinters and dust.
 // Debris and dust use pixelfx's Bits and Particles (from Sprite Fusion's open-source VFX,
 // https://www.spritefusion.com/pixel-art-vfx, MIT, (c) 2026 Hugo Duprez).
 import { Particles, Bits, Lights, P, B, Rng, fit, clamp, ease, TAU, WHITE, hex } from "../../core/index.js";
 
 export const meta = {
-  name: "PopTag crate break",
+  name: "Komb crate break",
   desc: "A crate jolts, flashes white and bursts: planks and the lid tumble out and bounce, splinters spray, a ring of dust rolls out and settles.",
-  tags: ["poptag", "crate", "break", "debris", "wood", "one-shot"],
+  tags: ["komb", "crate", "break", "debris", "wood", "one-shot"],
   size: [96, 96],
   origin: [48, 50],
   duration: 1.4,

@@ -1,4 +1,4 @@
-# PopTag
+# Komb
 
 A multiplayer pixel-art party game. The client is Phaser + Vite; the server is a
 TypeScript SpacetimeDB module.

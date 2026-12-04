@@ -1,4 +1,4 @@
-// PopTag power-up pickups: a beveled token hovering over its shadow, an icon in the middle, a shine sweeping
+// Komb power-up pickups: a beveled token hovering over its shadow, an icon in the middle, a shine sweeping
 // across, twinkles round it. kind: "radius" (flame), "speed" (bolt), "bombs" (bomb), "kick" (boot).
 // The hover, shadow and glints follow Sprite Fusion's open-source pickup
 // (https://www.spritefusion.com/pixel-art-vfx/pickup), MIT License, Copyright (c) 2026 Hugo Duprez.
@@ -6,9 +6,9 @@ import { cycle, fit, at, clamp, TAU, WHITE, hex, mix, rand } from "../../core/in
 import { blobShadow, glint } from "../pickups/_lib.js";
 
 export const meta = {
-  name: "PopTag power-up",
+  name: "Komb power-up",
   desc: "A beveled token with an icon bobbing over its shadow: lit from the top left, a shine sweeping across, twinkles winking round it, a pool of its own light.",
-  tags: ["poptag", "pickup", "powerup", "loop"],
+  tags: ["komb", "pickup", "powerup", "loop"],
   size: [40, 40],
   origin: [20, 22],
   duration: 1.6,

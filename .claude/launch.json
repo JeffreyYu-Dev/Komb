@@ -4,7 +4,7 @@
     {
       "name": "sql-server",
       "runtimeExecutable": "sql_server/.venv/bin/python",
-      "runtimeArgs": ["-m", "poptag_sql", "--db", "sql_server/dev.sqlite", "--port", "8000"],
+      "runtimeArgs": ["-m", "komb_sql", "--db", "sql_server/dev.sqlite", "--port", "8000"],
       "cwd": "sql_server/..",
       "env": { "PYTHONPATH": "sql_server" },
       "port": 8000

@@ -1,12 +1,12 @@
-// PopTag bomb, top-down 3/4 view: a round iron bomb with a lit fuse.
-// Rendered by tools/pixel-art/build-fx.mjs inside a pixelfx checkout (src/fx/poptag/bomb.js).
+// Komb bomb, top-down 3/4 view: a round iron bomb with a lit fuse.
+// Rendered by tools/pixel-art/build-fx.mjs inside a pixelfx checkout (src/fx/komb/bomb.js).
 import { cycle, fit, at, clamp, TAU, WHITE, hex, mix } from "../../core/index.js";
 import { blobShadow, glint } from "../pickups/_lib.js";
 
 export const meta = {
-  name: "PopTag bomb",
+  name: "Komb bomb",
   desc: "A round iron bomb breathing on its fuse: lit from the top left, a sparking fuse tip throwing sparks and smoke. hot: 1 pulses red and fast.",
-  tags: ["poptag", "bomb", "fuse", "loop"],
+  tags: ["komb", "bomb", "fuse", "loop"],
   size: [48, 52],
   origin: [24, 32],
   duration: 1.2,

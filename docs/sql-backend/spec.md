@@ -1,4 +1,4 @@
-# Requirements spec: replacing Poptag's SpacetimeDB module with FastAPI, SQLite and WebSocket
+# Requirements spec: replacing Komb's SpacetimeDB module with FastAPI, SQLite and WebSocket
 
 Source of truth: this repo on branch `sql_adapter`.
 - **Server module:** `spacetimedb/src/` — the `db/tables.ts`, `views/*`, `reducers/{lobby,game,chat}/*`, `index.ts`, `config.ts` and `shared/*` files.
@@ -15,9 +15,9 @@ Below, "the client" means the browser game. "Reducer" means one atomic, serializ
 ### 1.1 How the client connects (src/net.ts)
 There is one module-level `DbConnection`, built like this:
 - `.withUri(connection.host)` and `.withDatabaseName(connection.db)`.
-  - Defaults: `?local` gives `ws://localhost:3000`, db `poptag`.
+  - Defaults: `?local` gives `ws://localhost:3000`, db `komb`.
   - `?host=...&db=...` overrides both.
-  - Otherwise the values come from `VITE_SPACETIMEDB_HOST` (default `https://maincloud.spacetimedb.com`) and `VITE_SPACETIMEDB_DB_NAME` (default `poptag`).
+  - Otherwise the values come from `VITE_SPACETIMEDB_HOST` (default `https://maincloud.spacetimedb.com`) and `VITE_SPACETIMEDB_DB_NAME` (default `komb`).
 - `.withToken(sessionStorage.getItem(tokenKey) ?? undefined)`, where `tokenKey = \`${host}/${db}/auth_token\``.
 - `.withAutomaticReconnect()`.
 - `.onConnect((_c, id, token) => { sessionStorage.setItem(tokenKey, token); identity = id; status = "connected"; emit(); })`.
@@ -67,7 +67,7 @@ Row callbacks that call `emit()`:
 | `isHost()` | `lobby && isMe(lobby.host)` |
 | `onChange(fn)` | adds a listener and returns an unsubscribe function |
 | `call(fn: (c: DbConnection) => Promise<void>)` | Returns the string `"Not connected to the server"` if `status !== "connected"`. Otherwise it awaits `fn(conn)` and returns `null` on success, or `e.message` (or `String(e)`) on rejection. |
-| `savedUsername` (get/set) | localStorage key `"poptag/username"`; client-only |
+| `savedUsername` (get/set) | localStorage key `"komb/username"`; client-only |
 | exports `MIN_PLAYERS=1`, `MAX_PLAYERS=4` | from `src/config.ts` `lobby` |
 
 ### 1.3 Every reducer call site
