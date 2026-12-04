@@ -39,6 +39,7 @@ SPAWNS: tuple[tuple[int, int], ...] = ((0, 0), (COLS - 1, ROWS - 1), (COLS - 1, 
 
 
 class GAME:
+    countdownMicros = 3_000_000  # from the start of a game until players can act
     playerRadius = 16
     maxHealth = 3
     knockdownMicros = 1_000_000

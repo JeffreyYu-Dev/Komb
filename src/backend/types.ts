@@ -9,6 +9,7 @@ import type {
   ChatLine,
   GameBombState,
   GameBoxState,
+  GamePlayerPos,
   GamePlayerState,
   GamePowerupState,
   LobbyMember,
@@ -17,13 +18,18 @@ import type {
 } from "../module_bindings/types";
 import type * as P from "../module_bindings/types/reducers";
 
-/** Row type of each subscribed view. */
+/**
+ * Row type of each subscribed view. gamePlayerPos is the live position of
+ * every player in your game: on SpacetimeDB a subscription to the public
+ * game_player_pos table filtered to your game, on the SQL server a view.
+ */
 export interface ViewRows {
   myLobby: MyLobbyInfo;
   myLobbyMembers: LobbyMember;
   myLobbyChat: ChatLine;
   myGame: MyGameInfo;
   myGamePlayers: GamePlayerState;
+  gamePlayerPos: GamePlayerPos;
   myGameBoxes: GameBoxState;
   myGameBombs: GameBombState;
   myGamePowerups: GamePowerupState;
@@ -38,6 +44,7 @@ export const VIEW_NAMES: readonly ViewName[] = [
   "myLobbyChat",
   "myGame",
   "myGamePlayers",
+  "gamePlayerPos",
   "myGameBoxes",
   "myGameBombs",
   "myGamePowerups",

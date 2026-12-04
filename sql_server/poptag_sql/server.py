@@ -443,7 +443,7 @@ class Server:
 
     def _reset(self) -> None:
         self.db.execute("BEGIN IMMEDIATE")
-        for t in ("lobby", "lobby_player", "lobby_chat", "game", "game_player", "game_box",
+        for t in ("lobby", "lobby_player", "lobby_chat", "game", "game_player", "game_player_pos", "game_box",
                   "game_bomb", "game_powerup", "disconnect_timer"):
             self.db.execute(f"DELETE FROM {t}")
         self.db.execute("COMMIT")

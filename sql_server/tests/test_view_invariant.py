@@ -56,7 +56,7 @@ async def test_random_play():
             elif r < 0.40:
                 await c.call("sendChat", text=rnd.choice(["hi", "gg", "  ", "x" * 5]))
             elif r < 0.65:
-                me = next((p for p in c.rows("myGamePlayers") if p["id"] == c.identity), None)
+                me = next((p for p in c.rows("gamePlayerPos") if p["id"] == c.identity), None)
                 if me:
                     await c.call("movePlayer", x=me["x"] + rnd.uniform(-30, 30), y=me["y"] + rnd.uniform(-30, 30))
             elif r < 0.72:

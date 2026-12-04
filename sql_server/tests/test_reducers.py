@@ -25,7 +25,13 @@ async def lobby_of(h: Harness, n: int, ready: bool = True):
 async def game_of(h: Harness, n: int):
     clients, code = await lobby_of(h, n)
     assert await clients[0].call("startGame") is None
+    await h.advance(GAME.countdownMicros)  # players can't act during the countdown
     return clients, code
+
+
+def pos_of(c, ident):
+    p = next(p for p in c.rows("gamePlayerPos") if p["id"] == ident)
+    return p["x"], p["y"]
 
 
 # ---------- lobby ----------
@@ -104,9 +110,23 @@ async def test_start_rules(h):
     assert await a.call("startGame") == "The game has already started"
     assert await a.call("toggleReady") == "The game has already started"
     assert len(a.rows("myGameBoxes")) == 109
+    assert pos_of(a, a.identity) == tile_center(0, 0)
+    assert pos_of(a, b.identity) == tile_center(14, 12)
+    assert {p["gameId"] for p in a.rows("gamePlayerPos")} == {a.rows("myGame")[0]["id"]}
     players = {p["id"]: p for p in a.rows("myGamePlayers")}
-    assert (players[a.identity]["x"], players[a.identity]["y"]) == tile_center(0, 0)
-    assert (players[b.identity]["x"], players[b.identity]["y"]) == tile_center(14, 12)
+    assert "x" not in players[a.identity] and players[a.identity]["kills"] == 0
+
+
+async def test_countdown_blocks_actions(h):
+    (a, b), _ = await lobby_of(h, 2)
+    assert await a.call("startGame") is None
+    # Silently ignored until the countdown is over, like being knocked down.
+    assert await a.call("movePlayer", x=30, y=24) is None
+    assert await a.call("placeBomb") is None
+    assert pos_of(b, a.identity) == tile_center(0, 0) and a.rows("myGameBombs") == []
+    await h.advance(GAME.countdownMicros)
+    assert await a.call("movePlayer", x=30, y=24) is None
+    assert pos_of(b, a.identity) == (30.0, 24.0)
 
 
 async def test_solo_start_wins_at_once(h):
@@ -171,8 +191,9 @@ async def test_move_no_op_and_nudge(h):
     h.drain_all()
     b.events.clear()
     assert await a.call("movePlayer", x=30.3, y=24) is None
-    me = next(p for p in b.rows("myGamePlayers") if p["id"] == a.identity)
-    assert me["x"] == math.fsum([30.299999237060547])  # rounded to f32
+    assert pos_of(b, a.identity)[0] == math.fsum([30.299999237060547])  # rounded to f32
+    # Moves only touch the position view, never the per-player stats.
+    assert {v for v, *_ in b.events} == {"gamePlayerPos"}
     n = len(b.events)
     assert await a.call("movePlayer", x=30.3, y=24) is None  # same row: nobody hears anything
     b.drain()
@@ -190,8 +211,7 @@ async def test_move_clamps_and_nan(h):
     assert await a.call("movePlayer", x="NaN", y=5) is None
     assert g.NAN_MOVES_IGNORED == before + 1
     assert await a.call("movePlayer", x="Infinity", y=-5) is None
-    me = next(p for p in a.rows("myGamePlayers") if p["id"] == a.identity)
-    assert (me["x"], me["y"]) == (720.0, 0.0)
+    assert pos_of(a, a.identity) == (720.0, 0.0)
 
 
 async def test_bombs_damage_and_win(h):
@@ -207,6 +227,9 @@ async def test_bombs_damage_and_win(h):
     hp = {p["id"]: p for p in a.rows("myGamePlayers")}
     assert hp[a.identity]["health"] == 2 and hp[b.identity]["health"] == 2
     assert hp[b.identity]["hitAt"] is not None
+    # a hit b (credited) and itself (not).
+    assert (hp[a.identity]["hits"], hp[a.identity]["kills"]) == (1, 0)
+    assert (hp[b.identity]["hits"], hp[b.identity]["kills"]) == (0, 0)
     # The bomb delete and the damage came in the same transaction.
     tx = [m for m in a.msgs if m["type"] == "tx" and "myGameBombs" in m["views"] and m["views"]["myGameBombs"].get("deletes")][-1]
     assert "myGamePlayers" in tx["views"]
@@ -220,6 +243,8 @@ async def test_bombs_damage_and_win(h):
         await h.advance(3_000_000)
     game = a.rows("myGame")[0]
     assert game["winnerName"] == ""
+    hp = {p["id"]: p for p in a.rows("myGamePlayers")}
+    assert (hp[a.identity]["hits"], hp[a.identity]["kills"]) == (3, 1)
 
 
 async def test_leave_game_win_and_end(h):
@@ -227,12 +252,15 @@ async def test_leave_game_win_and_end(h):
     watcher = await h.connect("w")
     assert len(watcher.rows("activeGames")) == 1
     assert await b.call("leaveGame") is None
+    assert [p["id"] for p in a.rows("gamePlayerPos")] == [a.identity]
+    assert h.server.db.execute("SELECT player_count FROM game").fetchone()[0] == 1
     assert a.rows("myGame")[0]["winnerName"] == "Host"
     assert watcher.rows("activeGames") == []
     assert b.rows("myGame") == [] and b.rows("myGameBoxes") == []
     assert await a.call("leaveGame") is None  # last one out deletes the game
     assert h.server.db.execute("SELECT count(*) FROM game").fetchone()[0] == 0
     assert h.server.db.execute("SELECT count(*) FROM game_box").fetchone()[0] == 0
+    assert h.server.db.execute("SELECT count(*) FROM game_player_pos").fetchone()[0] == 0
 
 
 async def test_kick(h):

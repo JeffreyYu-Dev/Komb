@@ -21,7 +21,11 @@ WORLD_H = MAP_H
 NAN_MOVES_IGNORED = 0
 
 
-def can_act(player: dict, now: int) -> bool:
+def can_act(tx: Tx, player: dict, now: int) -> bool:
+    """Not before the start countdown is over, not while knocked down or out."""
+    game = tx.tables.game.find(player["game_id"])
+    if not game or now < game["started_at"] + GAME.countdownMicros:
+        return False
     return player["health"] > 0 and (player["hit_at"] is None or now - player["hit_at"] >= GAME.knockdownMicros)
 
 
@@ -77,6 +81,8 @@ def end_game(tx: Tx, game_id: int) -> None:
     t = tx.tables
     for gp in t.game_player.filter("game_id", game_id):
         t.game_player.delete(gp)
+    for pos in t.game_player_pos.filter("game_id", game_id):
+        t.game_player_pos.delete(pos)
     for b in t.game_box.filter("game_id", game_id):
         t.game_box.delete(b)
     for b in t.game_bomb.filter("game_id", game_id):
@@ -92,7 +98,14 @@ def remove_from_game(tx: Tx, ident: bytes) -> None:
     gp = tx.tables.game_player.find(ident)
     if not gp:
         return
-    tx.tables.game_player.delete(gp)
+    t = tx.tables
+    t.game_player.delete(gp)
+    pos = t.game_player_pos.find(ident)
+    if pos:
+        t.game_player_pos.delete(pos)
+    game = t.game.find(gp["game_id"])
+    if game and game["player_count"] > 0:
+        t.game.update(game, {**game, "player_count": game["player_count"] - 1})
     check_win(tx, gp["game_id"])
 
 
@@ -118,7 +131,8 @@ def start_game(tx: Tx) -> None:
     if finished:
         end_game(tx, finished[0]["id"])
 
-    game = t.game.insert({"id": None, "lobby_id": lobby["code"], "started_at": tx.now, "winner_name": None})
+    game = t.game.insert({"id": None, "lobby_id": lobby["code"], "started_at": tx.now, "winner_name": None,
+                          "player_count": len(players)})
     for row in range(ROWS):
         for col in range(COLS):
             if MAP[row][col] == Tile.Box:
@@ -131,7 +145,9 @@ def start_game(tx: Tx) -> None:
             "id": p["id"], "game_id": game["id"], "x": float(x), "y": float(y),
             "speed": float(STATS["speed"][0]), "bomb_power": STATS["bomb_power"][0],
             "max_bombs": STATS["max_bombs"][0], "health": GAME.maxHealth, "hit_at": None,
+            "kills": 0, "hits": 0,
         })
+        t.game_player_pos.insert({"id": p["id"], "game_id": game["id"], "x": float(x), "y": float(y)})
 
     check_win(tx, game["id"])  # starting alone wins straight away (for now)
 
@@ -172,15 +188,22 @@ def move_player(tx: Tx, x: float, y: float) -> None:
     gp = t.game_player.find(tx.sender)
     if not gp:
         raise SenderError("You are not in a game")
-    if not can_act(gp, tx.now):
+    if not can_act(tx, gp, tx.now):
         return
 
-    nxt = {**gp, "x": js_min(js_max(x, 0), WORLD_W), "y": js_min(js_max(y, 0), WORLD_H)}
-    nxt["x"] = float(nxt["x"])
-    nxt["y"] = float(nxt["y"])
+    # The most frequent reducer by far, so it only writes game_player_pos;
+    # game_player is written only when a powerup is picked up.
+    pos = {"id": gp["id"], "game_id": gp["game_id"],
+           "x": float(js_min(js_max(x, 0), WORLD_W)), "y": float(js_min(js_max(y, 0), WORLD_H))}
+    old_pos = t.game_player_pos.find(gp["id"])
+    if old_pos:
+        t.game_player_pos.update(old_pos, pos)
+    else:
+        t.game_player_pos.insert(pos)
 
-    col = to_tile(nxt["x"])
-    row = to_tile(nxt["y"])
+    col = to_tile(pos["x"])
+    row = to_tile(pos["y"])
+    nxt = dict(gp)
     for p in t.game_powerup.filter("game_id", gp["game_id"]):
         if p["col"] != col or p["row"] != row:
             continue
@@ -191,7 +214,7 @@ def move_player(tx: Tx, x: float, y: float) -> None:
         nxt.update(stats)
         nxt["speed"] = float(nxt["speed"])
 
-    t.game_player.update(gp, nxt)
+    t.game_player.update(gp, nxt)  # skipped when nothing was picked up
 
 
 @reducer("place_bomb")
@@ -200,18 +223,21 @@ def place_bomb(tx: Tx) -> None:
     gp = t.game_player.find(tx.sender)
     if not gp:
         raise SenderError("You are not in a game")
-    if not can_act(gp, tx.now):
+    if not can_act(tx, gp, tx.now):
         return
 
     mine = sum(1 for b in t.game_bomb.filter("game_id", gp["game_id"]) if b["owner"] == tx.sender)
     if mine >= gp["max_bombs"]:
         raise SenderError("No bombs left")
+    pos = t.game_player_pos.find(tx.sender)
+    if not pos:
+        return
 
     explode = tx.now + GAME.fuseMs * 1000
     t.game_bomb.insert({
         "scheduled_id": None, "scheduled_at": explode, "game_id": gp["game_id"], "owner": tx.sender,
         "power": gp["bomb_power"], "placed_at": tx.now, "explode_at": explode,
-        "x": gp["x"], "y": gp["y"], "dir_x": 0.0, "dir_y": 0.0, "speed": 0.0, "kicked_at": tx.now,
+        "x": pos["x"], "y": pos["y"], "dir_x": 0.0, "dir_y": 0.0, "speed": 0.0, "kicked_at": tx.now,
     })
 
 
@@ -223,7 +249,7 @@ def kick_bomb(tx: Tx, bomb_id: int, power: float, aim_angle: float, dir_x: float
     gp = t.game_player.find(tx.sender)
     if not gp:
         raise SenderError("You are not in a game")
-    if not can_act(gp, tx.now):
+    if not can_act(tx, gp, tx.now):
         return
 
     bomb = t.game_bomb.find(bomb_id)
@@ -233,8 +259,11 @@ def kick_bomb(tx: Tx, bomb_id: int, power: float, aim_angle: float, dir_x: float
         return
 
     pos = bomb_position(_motion(bomb), tx.now - bomb["kicked_at"], game_solid(tx, gp["game_id"]))
-    dx = pos.x - gp["x"]
-    dy = pos.y - gp["y"]
+    me = t.game_player_pos.find(tx.sender)
+    if not me:
+        return
+    dx = pos.x - me["x"]
+    dy = pos.y - me["y"]
     reach = GAME.playerRadius + GAME.bombRadius + GAME.kickReach
     if math.hypot(dx, dy) > reach:
         raise SenderError("Too far from the bomb")
@@ -277,12 +306,28 @@ def explode_bomb(tx: Tx, bomb: dict) -> None:
             continue
         if player["hit_at"] is not None and now - player["hit_at"] < GAME.knockdownMicros + GAME.invincibilityMicros:
             continue
-        if (to_tile(player["x"]), to_tile(player["y"])) not in cells:
+        where = t.game_player_pos.find(player["id"])
+        if not where or (to_tile(where["x"]), to_tile(where["y"])) not in cells:
             continue
         health = player["health"] - 1
-        t.game_player.update(player, {**player, "health": health, "hit_at": now})
+        # Fresh row: an earlier victim's credit may have updated this player.
+        fresh = t.game_player.find(player["id"]) or player
+        t.game_player.update(fresh, {**fresh, "health": health, "hit_at": now})
         if health == 0:
             eliminated = True
+
+        # Credit the bomb's owner (not for hurting themselves). Re-read the
+        # row: the owner may have been updated earlier in this loop.
+        if player["id"] == bomb["owner"]:
+            continue
+        owner = t.game_player.find(bomb["owner"])
+        if not owner:
+            continue
+        t.game_player.update(owner, {
+            **owner,
+            "hits": min(owner["hits"] + 1, 255),
+            "kills": min(owner["kills"] + 1, 255) if health == 0 else owner["kills"],
+        })
     if eliminated:
         check_win(tx, bomb["game_id"])
     if not hit.boxes:

@@ -19,7 +19,9 @@ from typing import Callable
 from .db import Change
 
 LOBBY_VIEWS = ("myLobby", "myLobbyMembers", "myLobbyChat")
-GAME_VIEWS = ("myGame", "myGamePlayers", "myGameBoxes", "myGameBombs", "myGamePowerups")
+# gamePlayerPos stands in for the client's SpacetimeDB subscription
+# `game_player_pos WHERE game_id = <my game>`: same rows, same key.
+GAME_VIEWS = ("myGame", "myGamePlayers", "gamePlayerPos", "myGameBoxes", "myGameBombs", "myGamePowerups")
 ALL_VIEWS = LOBBY_VIEWS + GAME_VIEWS + ("activeGames",)
 
 PK = {v: "id" for v in ALL_VIEWS}
@@ -72,9 +74,15 @@ VIEWS: dict[str, ViewDef] = {
         ),
         ViewDef(
             "myGamePlayers",
-            "SELECT id, x, y, speed, bomb_power, max_bombs, health, hit_at FROM game_player WHERE game_id = ?",
-            lambda r: {"id": _hex(r[0]), "x": r[1], "y": r[2], "speed": r[3], "bombPower": r[4],
-                       "maxBombs": r[5], "health": r[6], "hitAt": _s(r[7])},
+            """SELECT id, speed, bomb_power, max_bombs, health, hit_at, kills, hits
+               FROM game_player WHERE game_id = ?""",
+            lambda r: {"id": _hex(r[0]), "speed": r[1], "bombPower": r[2], "maxBombs": r[3],
+                       "health": r[4], "hitAt": _s(r[5]), "kills": r[6], "hits": r[7]},
+        ),
+        ViewDef(
+            "gamePlayerPos",
+            "SELECT id, game_id, x, y FROM game_player_pos WHERE game_id = ?",
+            lambda r: {"id": _hex(r[0]), "gameId": _s(r[1]), "x": r[2], "y": r[3]},
         ),
         ViewDef(
             "myGameBoxes",
@@ -97,8 +105,8 @@ VIEWS: dict[str, ViewDef] = {
     )
 }
 
-ACTIVE_SQL = """SELECT g.id, (SELECT count(*) FROM game_player gp WHERE gp.game_id = g.id), g.started_at
-                FROM game g WHERE g.winner_name IS NULL"""
+# Reads only the game table (game.player_count), like the module's view.
+ACTIVE_SQL = "SELECT g.id, g.player_count, g.started_at FROM game g WHERE g.winner_name IS NULL"
 
 
 def _active_encode(r) -> dict:
@@ -258,8 +266,9 @@ class ViewEngine:
                 for r in rows:
                     dirty.add(("myGamePlayers", r["game_id"]))
                     touched.add(r["id"])
-                if ch.old is None or ch.new is None:
-                    active_dirty.add(rows[0]["game_id"])
+            elif t == "game_player_pos":
+                for r in rows:
+                    dirty.add(("gamePlayerPos", r["game_id"]))
             elif t == "game_box":
                 dirty.add(("myGameBoxes", rows[0]["game_id"]))
             elif t == "game_bomb":

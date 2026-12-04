@@ -41,7 +41,7 @@ class WsClient:
         assert welcome["type"] == "welcome"
         c.identity, c.token = welcome["identity"], welcome["token"]
         c.snapshot = await c.recv()
-        assert c.snapshot["type"] == "snapshot" and len(c.snapshot["views"]) == 9
+        assert c.snapshot["type"] == "snapshot" and len(c.snapshot["views"]) == 10
         assert (await c.recv())["type"] == "applied"
         return c
 
@@ -83,7 +83,10 @@ async def test_hello_rules(url):
         assert e.value.rcvd.code == 4003
 
 
-async def test_game_over_the_wire(url):
+async def test_game_over_the_wire(url, monkeypatch):
+    # Real clock here: skip the start countdown rather than wait it out.
+    from poptag_sql.shared.gamemap import GAME
+    monkeypatch.setattr(GAME, "countdownMicros", 0)
     a = await WsClient.open(url)
     b = await WsClient.open(url)
     watcher = await WsClient.open(url)
@@ -110,9 +113,10 @@ async def test_game_over_the_wire(url):
 
     # A move reaches the other player as one update with f32 coordinates.
     _, res = await a.call("movePlayer", x=30.3, y=24)
-    upd = await b.until(lambda m: m["type"] == "tx" and m["views"].get("myGamePlayers", {}).get("updates"))
-    row = upd["views"]["myGamePlayers"]["updates"][0]
+    upd = await b.until(lambda m: m["type"] == "tx" and m["views"].get("gamePlayerPos", {}).get("updates"))
+    row = upd["views"]["gamePlayerPos"]["updates"][0]
     assert row["id"] == a.identity and row["x"] == 30.299999237060547
+    assert "myGamePlayers" not in upd["views"]
     # Same position again: committed, but nothing to send, so no tx id.
     _, res = await a.call("movePlayer", x=30.3, y=24)
     assert res["ok"] and res["txId"] is None

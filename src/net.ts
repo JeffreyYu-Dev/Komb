@@ -1,8 +1,18 @@
-// One SpacetimeDB connection shared by every scene.
-// Which database it connects to is set in config.ts (`connection`).
+// One connection shared by every scene, to whichever backend config.ts picks
+// (`connection.backend`): SpacetimeDB, or the FastAPI + SQLite server in
+// sql_server/. Scenes only use the `net` object below, so they don't know
+// or care which one it is.
 import type { Identity } from "spacetimedb";
-import { DbConnection, tables } from "./module_bindings";
-import { connection, lobby } from "./config";
+import { Backend, connection, lobby } from "./config";
+import { connectSpacetime } from "./backend/spacetime";
+import { connectSql } from "./backend/sql/client";
+import type {
+  Backend as BackendConnection,
+  BackendHooks,
+  Reducers,
+  ViewName,
+  ViewRows,
+} from "./backend/types";
 
 export const MIN_PLAYERS = lobby.minPlayers;
 export const MAX_PLAYERS = lobby.maxPlayers;
@@ -20,101 +30,6 @@ function emit() {
   for (const fn of listeners) fn();
 }
 
-const conn = DbConnection.builder()
-  .withUri(connection.host)
-  .withDatabaseName(connection.db)
-  .withToken(sessionStorage.getItem(connection.tokenKey) ?? undefined)
-  .withAutomaticReconnect()
-  .onConnect((_c, id, token) => {
-    sessionStorage.setItem(connection.tokenKey, token);
-    identity = id;
-    status = "connected";
-    emit();
-  })
-  .onDisconnect((_ctx, _error, nextAttempt) => {
-    status = nextAttempt !== undefined ? "reconnecting" : "offline";
-    emit();
-  })
-  .onConnectError((_ctx, error, nextAttempt) => {
-    console.error("Connection failed:", error);
-    status = nextAttempt !== undefined ? "reconnecting" : "offline";
-    emit();
-  })
-  .build();
-
-// Registered once; the SDK replays it after reconnecting.
-conn
-  .subscriptionBuilder()
-  .onApplied(() => {
-    synced = true;
-    emit();
-  })
-  .onError((ctx) => console.error("Subscription error:", ctx.event))
-  .subscribe([
-    tables.myLobby,
-    tables.myLobbyMembers,
-    tables.myLobbyChat,
-    tables.myGame,
-    tables.myGamePlayers,
-    tables.myGameBoxes,
-    tables.myGameBombs,
-    tables.myGamePowerups,
-    tables.activeGames,
-  ]);
-
-for (const table of [
-  conn.db.myLobby,
-  conn.db.myLobbyMembers,
-  conn.db.myLobbyChat,
-  conn.db.myGame,
-  conn.db.myGamePlayers,
-  conn.db.myGameBoxes,
-  conn.db.myGameBombs,
-  conn.db.myGamePowerups,
-  conn.db.activeGames,
-]) {
-  table.onInsert(emit);
-  table.onDelete(emit);
-}
-conn.db.myLobbyMembers.onUpdate(emit);
-conn.db.myGame.onUpdate(emit); // someone won
-conn.db.activeGames.onUpdate(emit);
-conn.db.myGameBombs.onUpdate(emit);
-
-// ---------- player positions ----------
-
-// Positions come from the public game_player_pos table, filtered to our
-// game, rather than from a view: the server re-runs views when a table they
-// read changes, and positions change ~20 times a second per player. This
-// subscription follows the game we're in (from my_game).
-let posSub: { gameId: bigint; handle: { unsubscribe(): void } } | null = null;
-function followGamePositions() {
-  const gameId = [...conn.db.myGame.iter()][0]?.id ?? null;
-  if (posSub?.gameId === gameId) return;
-  const old = posSub;
-  posSub =
-    gameId === null
-      ? null
-      : {
-          gameId,
-          handle: conn
-            .subscriptionBuilder()
-            .onError((ctx) => console.error("Position subscription error:", ctx.event))
-            .subscribe([tables.gamePlayerPos.where((r) => r.gameId.eq(gameId))]),
-        };
-  // Subscribe to the new game before dropping the old one.
-  try {
-    old?.handle.unsubscribe();
-  } catch {
-    // already ended
-  }
-}
-conn.db.myGame.onInsert(followGamePositions);
-conn.db.myGame.onDelete(followGamePositions);
-conn.db.gamePlayerPos.onInsert(emit);
-conn.db.gamePlayerPos.onDelete(emit);
-conn.db.gamePlayerPos.onUpdate(emit);
-
 // ---------- server clock ----------
 
 // Bomb timers use server timestamps, but this machine's clock may be off by
@@ -126,14 +41,66 @@ function observeServerTime(ts: { microsSinceUnixEpoch: bigint }) {
   const offset = Number(ts.microsSinceUnixEpoch) - Date.now() * 1000;
   if (offset > clockOffsetMicros) clockOffsetMicros = offset;
 }
-conn.db.myGame.onInsert((_ctx, g) => observeServerTime(g.startedAt));
-conn.db.myGameBombs.onInsert((_ctx, b) => observeServerTime(b.placedAt));
-conn.db.myGameBombs.onUpdate((_ctx, _old, b) => observeServerTime(b.kickedAt));
 
-conn.db.myGamePlayers.onUpdate((_ctx, prev, player) => {
-  if (player.health < prev.health && player.hitAt) observeServerTime(player.hitAt);
-  emit();
-});
+function observeRow<V extends ViewName>(view: V, event: string, row: ViewRows[V], old?: ViewRows[V]) {
+  if (view === "myGame" && event === "insert") {
+    observeServerTime((row as ViewRows["myGame"]).startedAt);
+  } else if (view === "myGameBombs" && event === "insert") {
+    observeServerTime((row as ViewRows["myGameBombs"]).placedAt);
+  } else if (view === "myGameBombs" && event === "update") {
+    observeServerTime((row as ViewRows["myGameBombs"]).kickedAt);
+  } else if (view === "myGamePlayers" && event === "update" && old) {
+    const p = row as ViewRows["myGamePlayers"];
+    const prev = old as ViewRows["myGamePlayers"];
+    if (p.health < prev.health && p.hitAt) observeServerTime(p.hitAt);
+  }
+}
+
+// ---------- connection ----------
+
+const hooks: BackendHooks = {
+  connected(id, token) {
+    sessionStorage.setItem(connection.tokenKey, token);
+    identity = id;
+    status = "connected";
+    emit();
+  },
+  disconnected(retrying) {
+    status = retrying ? "reconnecting" : "offline";
+    emit();
+  },
+  applied() {
+    synced = true;
+    emit();
+  },
+  row(view, event, row, old) {
+    observeRow(view, event, row, old);
+    emit();
+  },
+};
+
+function connect(): BackendConnection {
+  const opts = {
+    host: connection.host,
+    db: connection.db,
+    token: sessionStorage.getItem(connection.tokenKey) ?? undefined,
+    hooks,
+  };
+  switch (connection.backend) {
+    case Backend.SpacetimeDB:
+      return connectSpacetime(opts);
+    case Backend.Sql:
+      return connectSql(opts);
+  }
+}
+
+const backend = connect();
+
+/** The first row of a view, or null. */
+function first<V extends ViewName>(view: V): ViewRows[V] | null {
+  for (const row of backend.rows(view)) return row;
+  return null;
+}
 
 // ---------- reading state ----------
 
@@ -147,8 +114,9 @@ export const net = {
   get identity() {
     return identity;
   },
-  get conn() {
-    return conn;
+  /** Which server this is (see Backend in config.ts). */
+  get backend() {
+    return connection.backend;
   },
 
   isMe(id: Identity) {
@@ -156,25 +124,25 @@ export const net = {
   },
 
   lobby() {
-    return [...conn.db.myLobby.iter()][0] ?? null;
+    return first("myLobby");
   },
 
   /** Lobby members in join order. */
   members() {
-    return [...conn.db.myLobbyMembers.iter()].sort((a, b) =>
+    return [...backend.rows("myLobbyMembers")].sort((a, b) =>
       Number(a.joinedAt.microsSinceUnixEpoch - b.joinedAt.microsSinceUnixEpoch),
     );
   },
 
   /** Your lobby's chat, oldest first. */
   chat() {
-    return [...conn.db.myLobbyChat.iter()].sort((a, b) =>
+    return [...backend.rows("myLobbyChat")].sort((a, b) =>
       a.seq < b.seq ? -1 : a.seq > b.seq ? 1 : 0,
     );
   },
 
   game() {
-    return [...conn.db.myGame.iter()][0] ?? null;
+    return first("myGame");
   },
 
   /**
@@ -183,23 +151,23 @@ export const net = {
    */
   gamePlayers() {
     const pos = new Map<string, { x: number; y: number }>();
-    for (const p of conn.db.gamePlayerPos.iter()) pos.set(p.id.toHexString(), p);
-    return [...conn.db.myGamePlayers.iter()].flatMap((row) => {
+    for (const p of backend.rows("gamePlayerPos")) pos.set(p.id.toHexString(), p);
+    return [...backend.rows("myGamePlayers")].flatMap((row) => {
       const at = pos.get(row.id.toHexString());
       return at ? [{ ...row, x: at.x, y: at.y }] : [];
     });
   },
 
   boxes() {
-    return [...conn.db.myGameBoxes.iter()];
+    return [...backend.rows("myGameBoxes")];
   },
 
   bombs() {
-    return [...conn.db.myGameBombs.iter()];
+    return [...backend.rows("myGameBombs")];
   },
 
   powerups() {
-    return [...conn.db.myGamePowerups.iter()];
+    return [...backend.rows("myGamePowerups")];
   },
 
   /** Best guess of the server's current time, in µs since the epoch. */
@@ -209,7 +177,7 @@ export const net = {
   },
 
   activeGames() {
-    return [...conn.db.activeGames.iter()];
+    return [...backend.rows("activeGames")];
   },
 
   isHost() {
@@ -227,10 +195,10 @@ export const net = {
    * Call a reducer. Resolves to null on success, or the error message
    * (e.g. "Lobby not found") if the server rejected it.
    */
-  async call(fn: (c: DbConnection) => Promise<void>): Promise<string | null> {
+  async call(fn: (c: { reducers: Reducers }) => Promise<void>): Promise<string | null> {
     if (status !== "connected") return "Not connected to the server";
     try {
-      await fn(conn);
+      await fn(backend);
       return null;
     } catch (e) {
       return e instanceof Error ? e.message : String(e);

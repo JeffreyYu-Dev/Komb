@@ -13,7 +13,7 @@ import sqlite3
 from dataclasses import dataclass, field
 from typing import Any, Iterator
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value) WITHOUT ROWID;
@@ -38,15 +38,23 @@ CREATE INDEX IF NOT EXISTS lobby_chat_lobby_seq ON lobby_chat(lobby_id, seq);
 
 CREATE TABLE IF NOT EXISTS game (
   id INTEGER PRIMARY KEY AUTOINCREMENT, lobby_id TEXT NOT NULL UNIQUE,
-  started_at INTEGER NOT NULL, winner_name TEXT
+  started_at INTEGER NOT NULL, winner_name TEXT, player_count INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE TABLE IF NOT EXISTS game_player (
   id BLOB PRIMARY KEY, game_id INTEGER NOT NULL, x REAL NOT NULL, y REAL NOT NULL,
   speed REAL NOT NULL DEFAULT 180, bomb_power INTEGER NOT NULL DEFAULT 2,
-  max_bombs INTEGER NOT NULL DEFAULT 1, health INTEGER NOT NULL DEFAULT 3, hit_at INTEGER
+  max_bombs INTEGER NOT NULL DEFAULT 1, health INTEGER NOT NULL DEFAULT 3, hit_at INTEGER,
+  kills INTEGER NOT NULL DEFAULT 0, hits INTEGER NOT NULL DEFAULT 0
 ) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS game_player_game_id ON game_player(game_id);
+
+-- Live positions, split from game_player because move_player writes them
+-- ~20 times a second per player (see game_player_pos in the module).
+CREATE TABLE IF NOT EXISTS game_player_pos (
+  id BLOB PRIMARY KEY, game_id INTEGER NOT NULL, x REAL NOT NULL, y REAL NOT NULL
+) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS game_player_pos_game_id ON game_player_pos(game_id);
 
 CREATE TABLE IF NOT EXISTS game_box (
   id INTEGER PRIMARY KEY AUTOINCREMENT, game_id INTEGER NOT NULL, col INTEGER NOT NULL, "row" INTEGER NOT NULL
@@ -95,12 +103,13 @@ TABLES: dict[str, TableDef] = {
         TableDef("lobby", "code", ("code", "host")),
         TableDef("lobby_player", "id", ("id", "lobby_id", "ready", "joined_at")),
         TableDef("lobby_chat", "id", ("id", "lobby_id", "seq", "sender", "username", "text", "sent_at"), autoinc=True),
-        TableDef("game", "id", ("id", "lobby_id", "started_at", "winner_name"), autoinc=True),
+        TableDef("game", "id", ("id", "lobby_id", "started_at", "winner_name", "player_count"), autoinc=True),
         TableDef(
             "game_player", "id",
-            ("id", "game_id", "x", "y", "speed", "bomb_power", "max_bombs", "health", "hit_at"),
+            ("id", "game_id", "x", "y", "speed", "bomb_power", "max_bombs", "health", "hit_at", "kills", "hits"),
             floats=("x", "y", "speed"),
         ),
+        TableDef("game_player_pos", "id", ("id", "game_id", "x", "y"), floats=("x", "y")),
         TableDef("game_box", "id", ("id", "game_id", "col", "row"), autoinc=True),
         TableDef(
             "game_bomb", "scheduled_id",
@@ -147,9 +156,30 @@ def open_db(path: str, sync: str = "normal") -> sqlite3.Connection:
     db.execute("PRAGMA foreign_keys=OFF")
     db.execute("PRAGMA temp_store=MEMORY")
     db.execute("PRAGMA cache_size=-65536")
+    _migrate(db)
     db.executescript(SCHEMA)
-    db.execute("INSERT OR IGNORE INTO meta (key, value) VALUES ('schema_version', ?)", (SCHEMA_VERSION,))
+    db.execute("INSERT OR REPLACE INTO meta (key, value) VALUES ('schema_version', ?)", (SCHEMA_VERSION,))
     return db
+
+
+# Tables rebuilt when the schema version changes. Lobbies and games are
+# short-lived, so they are dropped rather than migrated; identities (tokens)
+# and usernames are kept.
+_DISPOSABLE = (
+    "lobby", "lobby_player", "lobby_chat", "game", "game_player", "game_player_pos",
+    "game_box", "game_bomb", "game_powerup", "active_connection", "disconnect_timer",
+)
+
+
+def _migrate(db: sqlite3.Connection) -> None:
+    has_meta = db.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'meta'").fetchone()
+    if not has_meta:
+        return  # new database
+    row = db.execute("SELECT value FROM meta WHERE key = 'schema_version'").fetchone()
+    if row and row[0] == SCHEMA_VERSION:
+        return
+    for name in _DISPOSABLE:
+        db.execute(f"DROP TABLE IF EXISTS {name}")
 
 
 class SenderError(Exception):
@@ -234,6 +264,7 @@ class Tables:
     lobby_chat: Table
     game: Table
     game_player: Table
+    game_player_pos: Table
     game_box: Table
     game_bomb: Table
     game_powerup: Table
