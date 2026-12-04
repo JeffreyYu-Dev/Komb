@@ -174,12 +174,4 @@ export const controls = {
     bomb: "SPACE",
     kick: "E",
   },
-  /**
-   * Send our position to the server at most this often, in ms (50 = 20/s).
-   * Independent of frame rate: other clients smooth between updates (see
-   * RemoteMotion). Lower = fresher positions for hits and kicks, but every
-   * send is a server transaction pushed to everyone in the game. Kicks and
-   * stopping send right away regardless.
-   */
-  moveSendMs: 50,
 } as const;

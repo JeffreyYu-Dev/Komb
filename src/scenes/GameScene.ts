@@ -8,7 +8,6 @@ import {
   switchScene,
 } from "./keys";
 import { net } from "../net";
-import { controls } from "../config";
 import Bomb from "../entities/Bomb";
 import Player from "../entities/Player";
 import { REST_NUDGE } from "../entities/RemoteMotion";
@@ -56,6 +55,7 @@ const POWERUP_FX = {
 } as const;
 type PowerupFx = (typeof POWERUP_FX)[keyof typeof POWERUP_FX];
 
+const MOVE_SEND_MS = 10;
 /** Number keys for power settings 1, 2 and 3 (Phaser's key names). */
 const POWER_KEYS = ["ONE", "TWO", "THREE"] as const;
 const KICK_REACH = GAME.playerRadius + GAME.bombRadius + GAME.kickReach;
@@ -706,7 +706,7 @@ export class GameScene extends Phaser.Scene {
     // Send the current position before a kick so the server checks from there.
     const now = this.time.now;
     const moved = sprite.x !== this.lastSent.x || sprite.y !== this.lastSent.y;
-    const due = now - this.lastSent.at >= controls.moveSendMs;
+    const due = now - this.lastSent.at >= MOVE_SEND_MS;
     const { x, y } = sprite;
     if (moved && (kicking || due)) {
       this.lastSent = { x, y, at: now, resting: false };

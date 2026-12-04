@@ -26,19 +26,8 @@ let identity: Identity | null = null;
 let synced = false;
 
 const listeners = new Set<() => void>();
-// Backends report one row change at a time, all in one go for a transaction
-// (startGame inserts every box at once; a blast deletes a bomb and boxes
-// together). Collapse them into a single notification, sent once the whole
-// transaction has been applied, so listeners re-sync once and always see a
-// consistent state rather than half of a transaction.
-let pending = false;
 function emit() {
-  if (pending) return;
-  pending = true;
-  queueMicrotask(() => {
-    pending = false;
-    for (const fn of listeners) fn();
-  });
+  for (const fn of listeners) fn();
 }
 
 // ---------- server clock ----------
