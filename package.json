@@ -11,6 +11,7 @@
     "spacetime:publish:local": "spacetime publish --module-path spacetimedb --server local",
     "spacetime:publish": "spacetime publish --module-path spacetimedb --server maincloud",
     "loadtest": "bun loadtest/bots.ts",
+    "loadtest:compare": "esbuild loadtest/compare.ts --bundle --platform=node --format=esm --outfile=loadtest/dist/compare.mjs --log-level=warning && node loadtest/dist/compare.mjs",
     "monitoring:up": "docker compose -f loadtest/docker-compose.yml up -d",
     "monitoring:down": "docker compose -f loadtest/docker-compose.yml down"
   },

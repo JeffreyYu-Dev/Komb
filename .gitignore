@@ -14,3 +14,8 @@ __pycache__/
 *.sqlite
 *.sqlite-wal
 *.sqlite-shm
+
+# load test comparison
+loadtest/dist/
+loadtest/.venv/
+loadtest/results/*.log

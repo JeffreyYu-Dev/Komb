@@ -66,3 +66,34 @@ clients, view rows rewritten, V8 heap, and table sizes.
 
 A database runs its reducers one at a time. The "Module busy" panel near 100%
 means this database has hit its throughput limit.
+
+## Comparing SpacetimeDB with the SQL server
+
+`compare.ts` runs the same bots against SpacetimeDB and the FastAPI + SQLite
+server in `sql_server/`, through the game's own adapters (`src/backend/*`). It
+steps up the number of games (4 bots each, `movePlayer` at 20 Hz, no bombs, so
+games never end) and records, per step: move round trip, move fan-out to the
+other players, committed moves/s, and server CPU and memory. Both servers run on
+this machine, so there is no network in the numbers.
+
+```bash
+spacetime start                                    # local SpacetimeDB, port 3000
+npm run loadtest:compare -- --backend spacetime    # publishes poptag-bench (wipes it) and runs
+npm run loadtest:compare -- --backend sql          # starts its own SQL server on :8100
+```
+
+Options: `--steps 1,2,4,8,16,32,48,64` (games), `--rate 20` (moves/s per bot),
+`--warmup 5` and `--measure 20` (seconds per step), `--workers 4` (bot
+processes), `--sync normal|full|off` (SQLite durability). Results go to
+`loadtest/results/<backend>-<time>.json`.
+
+Charts (newest result of each backend):
+
+```bash
+python3 -m venv loadtest/.venv && loadtest/.venv/bin/pip install matplotlib
+loadtest/.venv/bin/python loadtest/plot.py
+```
+
+This writes `loadtest/results/overview.png` and one PNG per metric. If a step's
+`generatorLoopP99Ms` is above ~20 ms, the bots were the bottleneck, not the
+server: close other apps or add `--workers`.
