@@ -1,4 +1,4 @@
-"""Reducer behaviour and exact error strings, against the TS module's (docs/sql-backend/spec.md section 3)."""
+"""Reducer behaviour and exact error strings, matching the TS module."""
 
 from __future__ import annotations
 

@@ -1,4 +1,4 @@
-"""JSON encoding for the WebSocket protocol (see docs/sql-backend/server-plan.md section 3)."""
+"""JSON encoding for the WebSocket protocol."""
 
 from __future__ import annotations
 

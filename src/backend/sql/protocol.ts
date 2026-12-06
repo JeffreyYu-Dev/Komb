@@ -1,4 +1,4 @@
-// Wire format of sql_server/ (docs/sql-backend/server-plan.md section 3).
+// Wire format of sql_server/.
 // JSON text frames; identities are hex, u64 ids and timestamps are decimal
 // strings, None is null. These decoders turn rows into the same objects the
 // SpacetimeDB SDK produces.
